@@ -33003,31 +33003,51 @@ wkLoad();
       <div class="bm-g"><div class="form-group"><label>Name</label><input type="text" id="pr-pname" oninput="bmPrUpd()"></div><div class="form-group"><label>Phone</label><input type="text" id="pr-pphone" oninput="bmPrUpd()"></div></div>
       <div class="form-group"><label>Bottom section (Ada / Leopard / TCS details)</label><textarea id="pr-bottom" rows="4" oninput="bmPrUpd()"></textarea></div>
       <div class="form-group"><label>Payment tag</label><select id="pr-pay" onchange="bmPrUpd()"><option value="">None</option><option value="topay">TO PAY</option><option value="paid">PAID</option></select></div>
-      <div class="card-title" style="font-size:13px;">⚙️ Print Settings</div>
-      <div class="bm-g">
-        <div class="form-group"><label>Paper</label><select id="ps-paper" onchange="bmPsChg()"><option>A4</option><option>A5</option><option>Letter</option><option>Legal</option><option value="Custom">Custom (mm)</option></select></div>
-        <div class="form-group"><label>Custom W × H mm</label><div style="display:flex;gap:4px;"><input type="number" id="ps-cw" oninput="bmPsChg()"><input type="number" id="ps-ch" oninput="bmPsChg()"></div></div>
-        <div class="form-group"><label>Text direction</label><select id="ps-rot" onchange="bmPsChg()"><option value="90">↻ Horizontal (page vertical, text sideways)</option><option value="270">↺ Horizontal (opposite side)</option><option value="0">Vertical (normal text)</option><option value="180">180° (upside down)</option></select></div>
-        <div class="form-group"><label>Align</label><select id="ps-al" onchange="bmPsChg()"><option value="center">Center</option><option value="left">Left</option><option value="right">Right</option></select></div>
-        <div class="form-group"><label>Block width (mm)</label><input type="number" id="ps-w" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Move Right/Left (mm)</label><input type="number" id="ps-ox" step="1" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Move Down/Up (mm)</label><input type="number" id="ps-oy" step="1" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Gap between sections (mm)</label><input type="number" id="ps-gap" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>FROM size (pt)</label><input type="number" id="ps-fs-from" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Party size (pt)</label><input type="number" id="ps-fs-party" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Address size (pt)</label><input type="number" id="ps-fs-addr" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Person size (pt)</label><input type="number" id="ps-fs-pers" oninput="bmPsChg()"></div>
-        <div class="form-group"><label>Bottom size (pt)</label><input type="number" id="ps-fs-bot" oninput="bmPsChg()"></div>
+      <div class="card-title" style="font-size:13px;">⚙️ Print Settings <button class="btn btn-neon btn-xs" type="button" onclick="bmPsReset()">↩️ Recommended (DL envelope)</button></div>
+      <div class="bm-box"><b>📄 Page / Envelope</b>
+        <div class="bm-g">
+          <div class="form-group"><label>Paper</label><select id="ps-paper" onchange="bmPsChg()"><option>A4</option><option>A5</option><option>Letter</option><option>Legal</option><option value="Custom">Custom (mm)</option></select></div>
+          <div class="form-group"><label>Custom W × H mm</label><div style="display:flex;gap:4px;"><input type="number" id="ps-cw" oninput="bmPsChg()"><input type="number" id="ps-ch" oninput="bmPsChg()"></div></div>
+          <div class="form-group"><label>Text direction</label><select id="ps-rot" onchange="bmPsChg()"><option value="90">↻ Horizontal (page vertical, text sideways)</option><option value="270">↺ Horizontal (opposite side)</option><option value="0">Vertical (normal text)</option><option value="180">180° (upside down)</option></select></div>
+          <div class="form-group"><label>Envelope Length (mm)</label><input type="number" id="ps-ew" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Envelope Height (mm)</label><input type="number" id="ps-eh" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Sab ko Aage(+)/Peechay(−) mm</label><input type="number" id="ps-ox" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Sab ko Neechay(+)/Oopar(−) mm</label><input type="number" id="ps-oy" oninput="bmPsChg()"></div>
+        </div>
       </div>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-bottom:8px;">
+      <div class="bm-box"><b>👤 Party block (party name + address + attn)</b>
+        <div class="bm-g">
+          <div class="form-group"><label>Left corner se doori (mm)</label><input type="number" id="ps-px" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Oopar se doori (mm)</label><input type="number" id="ps-py" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Block width (mm)</label><input type="number" id="ps-pw" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Align</label><select id="ps-al" onchange="bmPsChg()"><option value="left">Left</option><option value="center">Center</option><option value="right">Right</option></select></div>
+          <div class="form-group"><label>Lines ke beech gap (mm)</label><input type="number" id="ps-gap" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Party size (pt)</label><input type="number" id="ps-fs-party" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Address size (pt)</label><input type="number" id="ps-fs-addr" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Person size (pt)</label><input type="number" id="ps-fs-pers" oninput="bmPsChg()"></div>
+        </div>
+        <label><input type="checkbox" id="ps-b-party" onchange="bmPsChg()"> Party bold</label> &nbsp; <label><input type="checkbox" id="ps-b-addr" onchange="bmPsChg()"> Address bold</label> &nbsp; <label><input type="checkbox" id="ps-b-pers" onchange="bmPsChg()"> Person bold</label>
+      </div>
+      <div class="bm-box"><b>🏢 FROM (hamari company)</b>
+        <div class="bm-g">
+          <div class="form-group"><label><input type="checkbox" id="ps-s-from" onchange="bmPsChg()"> FROM dikhayein</label></div>
+          <div class="form-group"><label>Jagah</label><select id="ps-fpos" onchange="bmPsChg()"><option value="bl">Neechay Left</option><option value="br">Neechay Right</option><option value="tl">Oopar Left</option><option value="tr">Oopar Right</option></select></div>
+          <div class="form-group"><label>Kinare se doori (mm)</label><input type="number" id="ps-fm" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Size (pt)</label><input type="number" id="ps-fs-from" oninput="bmPsChg()"></div>
+        </div>
         <label><input type="checkbox" id="ps-b-from" onchange="bmPsChg()"> FROM bold</label>
-        <label><input type="checkbox" id="ps-b-party" onchange="bmPsChg()"> Party bold</label>
-        <label><input type="checkbox" id="ps-b-addr" onchange="bmPsChg()"> Address bold</label>
-        <label><input type="checkbox" id="ps-b-pers" onchange="bmPsChg()"> Person bold</label>
-        <label><input type="checkbox" id="ps-b-bot" onchange="bmPsChg()"> Bottom bold</label>
-        <label><input type="checkbox" id="ps-s-from" onchange="bmPsChg()"> Show FROM (company)</label>
-        <label><input type="checkbox" id="ps-s-box" onchange="bmPsChg()"> Border box</label>
       </div>
+      <div class="bm-box"><b>🚛 Transport / Courier details &amp; PAID tag</b>
+        <div class="bm-g">
+          <div class="form-group"><label><input type="checkbox" id="ps-s-bot" onchange="bmPsChg()"> Transport / Courier details dikhayein</label></div>
+          <div class="form-group"><label><input type="checkbox" id="ps-s-pay" onchange="bmPsChg()"> PAID / TO PAY tag dikhayein</label></div>
+          <div class="form-group"><label>Jagah</label><select id="ps-bpos" onchange="bmPsChg()"><option value="bl">Neechay Left</option><option value="br">Neechay Right</option><option value="below">Party ke seedha neechay</option></select></div>
+          <div class="form-group"><label>Kinare se doori (mm)</label><input type="number" id="ps-bm" oninput="bmPsChg()"></div>
+          <div class="form-group"><label>Size (pt)</label><input type="number" id="ps-fs-bot" oninput="bmPsChg()"></div>
+        </div>
+        <label><input type="checkbox" id="ps-b-bot" onchange="bmPsChg()"> Details bold</label>
+      </div>
+      <label style="font-size:12px;"><input type="checkbox" id="ps-s-box" onchange="bmPsChg()"> Envelope ka outline (sirf test print ke liye)</label>
     </div>
     <div style="flex:1;min-width:300px;">
       <div style="font-size:12px;color:var(--text3);margin-bottom:6px;">Live preview (page ka chhota size)</div>
@@ -33218,7 +33238,7 @@ function bmDelAddr(id){const p=bmEl('bm-p-party').value.trim();bmData.partyAddr[
 function bmAddPerson(){const p=bmEl('bm-p-party').value.trim(),n=bmEl('bm-p-pn').value.trim();if(!p||!n){toast('Name likhein','error');return;}(bmData.persons[p]=bmData.persons[p]||[]).push({name:n,phone:bmEl('bm-p-pp').value.trim()});bmEl('bm-p-pn').value='';bmEl('bm-p-pp').value='';bmSave();bmRenderPartyMgr();toast('Person saved','success');}
 function bmDelPerson(i){const p=bmEl('bm-p-party').value.trim();bmData.persons[p].splice(i,1);bmSave();bmRenderPartyMgr();}
 // ---- PRINT ----
-const BM_PS_DEF={paper:'A4',cw:229,ch:162,rot:'90',al:'center',w:230,ox:0,oy:0,gap:8,fsFrom:11,fsParty:22,fsAddr:15,fsPers:15,fsBot:13,bFrom:false,bParty:true,bAddr:false,bPers:true,bBot:true,sFrom:true,sBox:false};
+const BM_PS_DEF={paper:'A4',cw:229,ch:162,rot:'90',al:'left',ew:220,eh:110,ox:0,oy:0,px:14,py:18,pw:190,gap:4,fsFrom:10,fsParty:22,fsAddr:14,fsPers:14,fsBot:12,bFrom:false,bParty:true,bAddr:false,bPers:true,bBot:false,sFrom:true,sBox:false,fpos:'br',fm:6,sBot:true,sPay:true,bpos:'bl',bm:6};
 const bmPS=()=>Object.assign({},BM_PS_DEF,bmData.ps);
 function bmBottomText(r){
   const L=[];if(r.mode==='ada'){const a=bmData.adas.find(x=>x.id===r.adaId);if(a){L.push('Transport: '+a.name);if(r.track)L.push('Bilty #: '+r.track);const p=bmAdaPhones(a,r.city);p.fsd.forEach(x=>L.push('Faisalabad: '+x.num));p.dst.forEach(x=>L.push(r.city+': '+x.num));}}
@@ -33231,9 +33251,7 @@ function bmOpenPrint(id){
   const r=bmData.bilties.find(b=>b.id===id)||{party:'',city:'',addr:'',pname:'',pphone:'',pay:'',mode:'ada'};
   bmEl('pr-party').value=r.party;bmPrParty(true);bmEl('pr-city').value=r.city;bmEl('pr-addr').value=r.addr;bmEl('pr-pname').value=r.pname;bmEl('pr-pphone').value=r.pphone;
   bmEl('pr-pay').value=r.pay||'';bmEl('pr-bottom').value=r.id?bmBottomText(r):'';
-  const s=bmPS();bmEl('ps-paper').value=s.paper;bmEl('ps-cw').value=s.cw;bmEl('ps-ch').value=s.ch;bmEl('ps-rot').value=s.rot;bmEl('ps-al').value=s.al;bmEl('ps-w').value=s.w;bmEl('ps-ox').value=s.ox;bmEl('ps-oy').value=s.oy;bmEl('ps-gap').value=s.gap;
-  [['from','From'],['party','Party'],['addr','Addr'],['pers','Pers'],['bot','Bot']].forEach(([k,K])=>{bmEl('ps-fs-'+k).value=s['fs'+K];bmEl('ps-b-'+k).checked=s['b'+K];});bmEl('ps-s-from').checked=s.sFrom;bmEl('ps-s-box').checked=s.sBox;
-  bmPrUpd();
+  bmLoadPs();bmPrUpd();
 }
 function bmPrParty(silent){
   const p=bmEl('pr-party').value.trim();
@@ -33245,24 +33263,33 @@ function bmPrAddr(){const p=bmEl('pr-party').value.trim(),a=(bmData.partyAddr[p]
   bmEl('pr-bottom').value=bmBottomText({mode:a.mode,adaId:a.adaId,city:a.city});}bmPrUpd();}
 function bmPrPers(){const p=bmEl('pr-party').value.trim(),x=(bmData.persons[p]||[])[bmEl('pr-perssel').value];if(x){bmEl('pr-pname').value=x.name;bmEl('pr-pphone').value=x.phone;}bmPrUpd();}
 function bmLoadPs(){
-  const s=bmPS();bmEl('ps-paper').value=s.paper;bmEl('ps-cw').value=s.cw;bmEl('ps-ch').value=s.ch;bmEl('ps-rot').value=s.rot;bmEl('ps-al').value=s.al;bmEl('ps-w').value=s.w;bmEl('ps-ox').value=s.ox;bmEl('ps-oy').value=s.oy;bmEl('ps-gap').value=s.gap;
-  [['from','From'],['party','Party'],['addr','Addr'],['pers','Pers'],['bot','Bot']].forEach(([k,K])=>{bmEl('ps-fs-'+k).value=s['fs'+K];bmEl('ps-b-'+k).checked=s['b'+K];});bmEl('ps-s-from').checked=s.sFrom;bmEl('ps-s-box').checked=s.sBox;
+  const s=bmPS(),v=(i,x)=>{bmEl('ps-'+i).value=x;},c=(i,x)=>{bmEl('ps-'+i).checked=!!x;};
+  v('paper',s.paper);v('cw',s.cw);v('ch',s.ch);v('rot',s.rot);v('al',s.al);v('ew',s.ew);v('eh',s.eh);v('ox',s.ox);v('oy',s.oy);v('px',s.px);v('py',s.py);v('pw',s.pw);v('gap',s.gap);
+  v('fs-from',s.fsFrom);v('fs-party',s.fsParty);v('fs-addr',s.fsAddr);v('fs-pers',s.fsPers);v('fs-bot',s.fsBot);v('fpos',s.fpos);v('fm',s.fm);v('bpos',s.bpos);v('bm',s.bm);
+  c('b-from',s.bFrom);c('b-party',s.bParty);c('b-addr',s.bAddr);c('b-pers',s.bPers);c('b-bot',s.bBot);c('s-from',s.sFrom);c('s-box',s.sBox);c('s-bot',s.sBot);c('s-pay',s.sPay);
 }
+function bmPsReset(){bmData.ps={};bmSave();bmLoadPs();bmPrUpd();}
 function bmPsChg(){
-  const g=i=>bmEl('ps-'+i),n=(i,d)=>g(i).value===''?d:+g(i).value;
-  bmData.ps={paper:g('paper').value,cw:n('cw',229),ch:n('ch',162),rot:g('rot').value,al:g('al').value,w:n('w',230),ox:n('ox',0),oy:n('oy',0),gap:n('gap',8),fsFrom:n('fs-from',11),fsParty:n('fs-party',22),fsAddr:n('fs-addr',15),fsPers:n('fs-pers',15),fsBot:n('fs-bot',13),bFrom:g('b-from').checked,bParty:g('b-party').checked,bAddr:g('b-addr').checked,bPers:g('b-pers').checked,bBot:g('b-bot').checked,sFrom:g('s-from').checked,sBox:g('s-box').checked};
+  const g=i=>bmEl('ps-'+i),n=(i,d)=>g(i).value===''?d:+g(i).value,c=i=>g(i).checked,D=BM_PS_DEF;
+  bmData.ps={paper:g('paper').value,cw:n('cw',D.cw),ch:n('ch',D.ch),rot:g('rot').value,al:g('al').value,ew:n('ew',D.ew),eh:n('eh',D.eh),ox:n('ox',0),oy:n('oy',0),px:n('px',D.px),py:n('py',D.py),pw:n('pw',D.pw),gap:n('gap',D.gap),
+    fsFrom:n('fs-from',D.fsFrom),fsParty:n('fs-party',D.fsParty),fsAddr:n('fs-addr',D.fsAddr),fsPers:n('fs-pers',D.fsPers),fsBot:n('fs-bot',D.fsBot),
+    bFrom:c('b-from'),bParty:c('b-party'),bAddr:c('b-addr'),bPers:c('b-pers'),bBot:c('b-bot'),sFrom:c('s-from'),sBox:c('s-box'),fpos:g('fpos').value,fm:n('fm',D.fm),sBot:c('s-bot'),sPay:c('s-pay'),bpos:g('bpos').value,bm:n('bm',D.bm)};
   bmSave();bmPrUpd();
 }
 function bmPrintHTML(){
   const s=bmPS(),D={A4:[210,297],A5:[148,210],Letter:[216,279],Legal:[216,356]},[W,H]=s.paper==='Custom'?[s.cw,s.ch]:D[s.paper];
   const v=i=>bmEl('pr-'+i).value.trim(),fw=b=>b?700:400,br=t=>bmE(t).replace(/\n/g,'<br>');
-  const pay=v('pay'),tag=pay?`<div style="display:inline-block;margin-top:${s.gap/2}mm;padding:1mm 4mm;border:0.6mm solid #000;font-weight:700;font-size:${s.fsBot}pt;">${pay==='paid'?'PAID':'TO PAY'}</div>`:'';
-  const sec=(t,fs,b,extra)=>t?`<div style="font-size:${fs}pt;font-weight:${fw(b)};margin-bottom:${s.gap}mm;${extra||''}">${br(t)}</div>`:'';
-  const from=s.sFrom?sec('FROM: '+(settings.companyName||'')+(settings.phone?'\n'+settings.phone:''),s.fsFrom,s.bFrom,'border-bottom:0.3mm dashed #666;padding-bottom:2mm;'):'';
-  const to=sec(v('party'),s.fsParty,s.bParty)+sec(v('addr')+(v('city')&&!v('addr').toLowerCase().includes(v('city').toLowerCase())?'\n'+v('city'):''),s.fsAddr,s.bAddr)+sec(v('pname')||v('pphone')?'Attn: '+v('pname')+(v('pphone')?'\nPh: '+v('pphone'):''):'',s.fsPers,s.bPers);
-  const bot=v('bottom')?`<div style="border-top:0.3mm dashed #666;padding-top:${s.gap/2}mm;font-size:${s.fsBot}pt;font-weight:${fw(s.bBot)};">${br(v('bottom'))}${tag?'<br>':''}${tag}</div>`:tag;
-  const rot=+s.rot,bw=(rot===90||rot===270)?Math.min(s.w,H-10):s.w;
-  return {W,H,html:`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Envelope</title><style>@page{size:${W}mm ${H}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}body{font-family:Arial,Helvetica,sans-serif;color:#000}.pg{width:${W}mm;height:${H-0.6}mm;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}.blk{width:${bw}mm;text-align:${s.al};transform:translate(${s.ox}mm,${s.oy}mm) rotate(${rot}deg);${s.sBox?'border:0.5mm solid #000;padding:6mm;':''}}</style></head><body><div class="pg"><div class="blk">${from}${to}${bot}</div></div></body></html>`};
+  const sec=(t,fs,b)=>t?`<div style="font-size:${fs}pt;font-weight:${fw(b)};margin-bottom:${s.gap}mm;line-height:1.25">${br(t)}</div>`:'';
+  const pay=v('pay'),tag=(s.sPay&&pay)?`<div style="display:inline-block;margin-top:1.5mm;padding:1mm 4mm;border:0.6mm solid #000;font-weight:700;font-size:${s.fsBot}pt;">${pay==='paid'?'PAID':'TO PAY'}</div>`:'';
+  const txt=(s.sBot&&v('bottom'))?`<div style="font-size:${s.fsBot}pt;font-weight:${fw(s.bBot)};line-height:1.25">${br(v('bottom'))}</div>`:'';
+  const det=txt+tag;
+  const addr=v('addr')+(v('city')&&!v('addr').toLowerCase().includes(v('city').toLowerCase())?'\n'+v('city'):'');
+  const party=sec(v('party'),s.fsParty,s.bParty)+sec(addr,s.fsAddr,s.bAddr)+sec(v('pname')||v('pphone')?'Attn: '+v('pname')+(v('pphone')?'\nPh: '+v('pphone'):''):'',s.fsPers,s.bPers);
+  const cr=(p,m)=>({tl:`left:${m}mm;top:${m}mm;text-align:left`,tr:`right:${m}mm;top:${m}mm;text-align:right`,bl:`left:${m}mm;bottom:${m}mm;text-align:left`,br:`right:${m}mm;bottom:${m}mm;text-align:right`})[p];
+  const from=s.sFrom?`<div class="z" style="${cr(s.fpos,s.fm)};font-size:${s.fsFrom}pt;font-weight:${fw(s.bFrom)};line-height:1.25">${br('FROM: '+(settings.companyName||'')+(settings.phone?'\n'+settings.phone:''))}</div>`:'';
+  const below=(det&&s.bpos==='below')?`<div style="margin-top:${s.gap}mm">${det}</div>`:'';
+  const detZ=(det&&s.bpos!=='below')?`<div class="z" style="${cr(s.bpos,s.bm)}">${det}</div>`:'';
+  return {W,H,html:`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Envelope</title><style>@page{size:${W}mm ${H}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}body{font-family:Arial,Helvetica,sans-serif;color:#000}.pg{width:${W}mm;height:${H-0.6}mm;display:flex;align-items:center;justify-content:center;overflow:hidden}.env{position:relative;flex:none;width:${s.ew}mm;height:${s.eh}mm;transform:rotate(${+s.rot}deg) translate(${s.ox}mm,${s.oy}mm);${s.sBox?'outline:0.4mm dashed #000;':''}}.z{position:absolute}</style></head><body><div class="pg"><div class="env"><div class="z" style="left:${s.px}mm;top:${s.py}mm;width:${s.pw}mm;text-align:${s.al}">${party}${below}</div>${from}${detZ}</div></div></body></html>`};
 }
 function bmPrUpd(){
   const {W,H,html}=bmPrintHTML(),f=bmEl('bm-pv'),k=Math.min(1,(Math.min(520,window.innerWidth-80))/(W*3.78));
