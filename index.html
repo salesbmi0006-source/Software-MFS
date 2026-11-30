@@ -33002,14 +33002,27 @@ wkLoad();
 <div style="display:flex;gap:14px;flex-wrap:wrap;">
     <div style="flex:1;min-width:300px;">
       <div class="form-group"><label>Party</label><input type="text" id="pr-party" list="bm-parties" onchange="bmPrParty()" oninput="bmPrUpd()"></div>
+      <div class="bm-g"><div class="form-group"><label>🔗 DC No (optional — PO khud aa jayega)</label><input type="text" id="pr-dc" list="pr-dcs" onchange="bmPrDc()" placeholder="DC no (multiple: comma)"></div><div class="form-group"><label>PO # (envelope par print)</label><input type="text" id="pr-po" oninput="bmPrUpd()" placeholder="DC se auto / khud likhein"></div></div><datalist id="pr-dcs"></datalist><input type="hidden" id="pr-id">
       <div class="form-group"><label>Saved address</label><select id="pr-addrsel" onchange="bmPrAddr()"></select></div>
       <div class="form-group"><label>City</label><input type="text" id="pr-city" list="bm-cities" oninput="bmPrUpd()"></div>
       <div class="form-group"><label>Address</label><textarea id="pr-addr" rows="3" oninput="bmPrUpd()"></textarea></div>
       <div class="form-group"><label>👤 Attention persons (saved) — jitne chahein tick karein, sab print honge</label><div id="pr-persbox" class="bm-box" style="margin:0;max-height:130px;overflow:auto;"></div></div>
       <div class="bm-g"><div class="form-group"><label>Name</label><input type="text" id="pr-pname" oninput="bmPrUpd()"></div><div class="form-group"><label>Phone</label><input type="text" id="pr-pphone" oninput="bmPrUpd()"></div></div>
       <div class="form-group"><label>Transport details (sirf dekhne ke liye — print tab hongi jab neechay "Transport details dikhayein" ON ho)</label><textarea id="pr-bottom" rows="4" oninput="bmPrUpd()"></textarea></div>
+      <div class="bm-g"><div class="form-group"><label>Send Via (pehli dafa select, phir auto)</label><select id="pr-mode" onchange="bmPrVia()"><option value="ada">🚛 Transport Ada</option><option value="leopard">🐆 Leopard</option><option value="tcs">📦 TCS</option><option value="other">✏️ Other</option></select></div><div class="form-group" id="pr-adawrap"><label>Ada</label><select id="pr-ada" onchange="bmPrVia()"></select></div></div>
       <div class="form-group"><label>🚛 Adda / Jagah ka chota naam (yeh print hoga)</label><input type="text" id="pr-adda" oninput="bmPrUpd()" placeholder="e.g. Daewoo, Leopard"></div>
       <div class="form-group"><label>Payment tag</label><select id="pr-pay" onchange="bmPrUpd()"><option value="">None</option><option value="topay">TO PAY</option><option value="paid">PAID</option></select></div>
+      <div class="bm-box"><b>✅ Envelope par kya kya print karna hai (tick = print hoga, untick = band)</b>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:4px 10px;margin-top:6px;">
+          <label><input type="checkbox" id="ps-s-party" onchange="bmPsChg()"> Party ka naam</label>
+          <label><input type="checkbox" id="ps-s-addr" onchange="bmPsChg()"> Party ka address</label>
+          <label><input type="checkbox" id="ps-s-attn" onchange="bmPsChg()"> Attention (Attn + Ph)</label>
+          <label><input type="checkbox" id="ps-s-po" onchange="bmPsChg()"> PO # (DC ho to)</label>
+          <label><input type="checkbox" id="ps-s-adda" onchange="bmPsChg()"> Adda ka chota naam</label>
+          <label><input type="checkbox" id="ps-s-pay" onchange="bmPsChg()"> PAID / TO PAY tag</label>
+          <label><input type="checkbox" id="ps-s-from" onchange="bmPsChg()"> FROM (hamari company)</label>
+          <label><input type="checkbox" id="ps-s-bot" onchange="bmPsChg()"> Transport / Bilty details</label>
+        </div></div>
       <div class="card-title" style="font-size:13px;">⚙️ Print Settings <button class="btn btn-neon btn-xs" type="button" onclick="bmPsReset()">↩️ Recommended (DL envelope)</button> <button class="btn btn-green btn-xs" type="button" onclick="bmPsArrow()">📍 Left se shuru (arrow wali jagah)</button></div>
       <div class="bm-box"><b>📄 Page / Envelope</b>
         <div class="bm-g">
@@ -33034,12 +33047,10 @@ wkLoad();
           <div class="form-group"><label>Person size (pt)</label><input type="number" id="ps-fs-pers" oninput="bmPsChg()"></div>
         </div>
         <label><input type="checkbox" id="ps-b-party" onchange="bmPsChg()"> Party bold</label> &nbsp; <label><input type="checkbox" id="ps-b-addr" onchange="bmPsChg()"> Address bold</label> &nbsp; <label><input type="checkbox" id="ps-b-pers" onchange="bmPsChg()"> Person bold</label>
-        <div style="margin-top:6px;"><label><input type="checkbox" id="ps-s-addr" onchange="bmPsChg()"> Party ka address print karein</label> &nbsp; <label><input type="checkbox" id="ps-s-adda" onchange="bmPsChg()"> Adda ka chota naam print karein</label></div>
-        <div style="margin-top:8px;font-size:12px;">Party block hilayein (1mm): <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(-1,0)">◀ Left</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(1,0)">Right ▶</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(0,-1)">▲ Oopar</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(0,1)">▼ Neechay</button></div>
+                <div style="margin-top:8px;font-size:12px;">Party block hilayein (1mm): <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(-1,0)">◀ Left</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(1,0)">Right ▶</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(0,-1)">▲ Oopar</button> <button type="button" class="btn btn-neon btn-xs" onclick="bmNudge(0,1)">▼ Neechay</button></div>
       </div>
       <div class="bm-box"><b>🏢 FROM (hamari company)</b>
         <div class="bm-g">
-          <div class="form-group"><label><input type="checkbox" id="ps-s-from" onchange="bmPsChg()"> FROM dikhayein</label></div>
           <div class="form-group"><label>Jagah</label><select id="ps-fpos" onchange="bmPsChg()"><option value="bl">Neechay Left</option><option value="br">Neechay Right</option><option value="tl">Oopar Left</option><option value="tr">Oopar Right</option></select></div>
           <div class="form-group"><label>Kinare se doori (mm)</label><input type="number" id="ps-fm" oninput="bmPsChg()"></div>
           <div class="form-group"><label>Size (pt)</label><input type="number" id="ps-fs-from" oninput="bmPsChg()"></div>
@@ -33048,8 +33059,6 @@ wkLoad();
       </div>
       <div class="bm-box"><b>🚛 Transport / Courier details &amp; PAID tag</b>
         <div class="bm-g">
-          <div class="form-group"><label><input type="checkbox" id="ps-s-bot" onchange="bmPsChg()"> Transport / Courier details dikhayein</label></div>
-          <div class="form-group"><label><input type="checkbox" id="ps-s-pay" onchange="bmPsChg()"> PAID / TO PAY tag dikhayein</label></div>
           <div class="form-group"><label>Jagah</label><select id="ps-bpos" onchange="bmPsChg()"><option value="bl">Neechay Left</option><option value="br">Neechay Right</option><option value="below">Party ke seedha neechay</option></select></div>
           <div class="form-group"><label>Kinare se doori (mm)</label><input type="number" id="ps-bm" oninput="bmPsChg()"></div>
           <div class="form-group"><label>Size (pt)</label><input type="number" id="ps-fs-bot" oninput="bmPsChg()"></div>
@@ -33063,7 +33072,8 @@ wkLoad();
       <div id="bm-pv-wrap" style="overflow:hidden;"><iframe id="bm-pv" class="bm-pv" style="border:0;"></iframe></div>
     </div>
   </div>
-<div style="margin-top:10px;"><button class="btn btn-green" onclick="bmDoPrint()">🖨️ Print Envelope</button></div>
+<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-green" onclick="bmDoPrint()">🖨️ Sirf Print</button><button class="btn btn-purple" onclick="bmPrSave(true)">💾🖨️ Save + Print (bilty details baad mein)</button><button class="btn btn-neon" onclick="bmPrSave(false)">💾 Sirf Save</button></div>
+<div style="font-size:11px;color:var(--text3);margin-top:6px;">Save karne se record "⏳ details baqi" ke sath Dispatch History mein aa jata hai — bilty milne par ✏️ Edit se bilty no, weight, kharcha waghera bhar dein.</div>
 </div>
 </div>
 </div>
@@ -33135,6 +33145,7 @@ function bmOnParty(){
   bmEl('bm-f-addrsel').innerHTML=opts;
   const ps=bmData.persons[p]||[];bmEl('bm-f-perssel').innerHTML='<option value="">-- Select / type new --</option>'+ps.map((x,i)=>`<option value="${i}">${bmE(x.name)} ${bmE(x.phone)}</option>`).join('');
   if(adr.length===1){bmEl('bm-f-addrsel').value=adr[0].id;bmOnAddr();}else bmAutoLast();
+  if(!bmEl('bm-f-city').value.trim()){const L=bmLastFor(p);if(L){bmEl('bm-f-city').value=L.city||'';if(!bmEl('bm-f-addr').value)bmEl('bm-f-addr').value=L.addr||'';bmEl('bm-f-mode').value=L.mode||'ada';bmFillAdaSel('bm-f-ada',L.city,'ada',L.adaId||'');if(!bmEl('bm-f-pname').value){bmEl('bm-f-pname').value=L.pname||'';bmEl('bm-f-pphone').value=L.pphone||'';}bmOnMode();}}
   bmInsight();
 }
 function bmOnAddr(){
@@ -33198,7 +33209,7 @@ function bmRenderHist(){
   const q=bmEl('bm-h-q').value.toLowerCase(),m=bmEl('bm-h-mode').value,py=bmEl('bm-h-pay').value;
   const rows=bmData.bilties.filter(b=>(!m||b.mode===m)&&(!py||b.pay===py)&&(!q||[b.party,b.dc,b.city,b.track,b.pname,b.goods,bmAdaName(b.adaId)].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
   bmEl('bm-h-sum').textContent=`${rows.length} records • ${rows.reduce((s,x)=>s+x.weight,0).toFixed(1)} KG • Rs ${rows.reduce((s,x)=>s+x.total,0).toLocaleString()}`;
-  bmEl('bm-h-body').innerHTML=rows.map(b=>`<tr><td>${bmE(b.date)}</td><td>${bmDcLinks(b.dc)}</td><td>${bmE(b.track)}</td><td>${bmE(b.party)}</td><td>${bmE(b.city)}</td><td>${b.mode==='ada'?bmE(bmAdaName(b.adaId)||'Ada'):BM_MODE[b.mode]}</td><td>${bmE(b.pname)} ${bmE(b.pphone)}</td><td><span class="bm-pill" style="color:${b.pay==='paid'?'var(--neon4)':'var(--neon5)'}">${b.pay==='paid'?'PAID':'TO PAY'}</span></td><td>${b.weight||''}</td><td>${b.pkgs||''}</td><td>${b.total||''}</td><td style="white-space:nowrap"><button class="btn btn-yellow btn-xs" title="Poori bilty detail" onclick="bmShowBilty('${b.id}')">🔍</button> <button class="btn btn-purple btn-xs" onclick="bmOpenPrint('${b.id}')">🖨️</button> <button class="btn btn-neon btn-xs" onclick="bmEdit('${b.id}')">✏️</button> <button class="btn btn-red btn-xs" onclick="bmDel('${b.id}')">🗑️</button></td></tr>`).join('')||'<tr><td colspan="12" style="text-align:center;color:var(--text3)">Koi record nahi</td></tr>';
+  bmEl('bm-h-body').innerHTML=rows.map(b=>`<tr><td>${bmE(b.date)}</td><td>${bmDcLinks(b.dc)}</td><td>${bmE(b.track)}${b.pending?' <span class="bm-pill" style="color:var(--neon5)">⏳ details baqi</span>':''}</td><td>${bmE(b.party)}</td><td>${bmE(b.city)}</td><td>${b.mode==='ada'?bmE(bmAdaName(b.adaId)||'Ada'):BM_MODE[b.mode]}</td><td>${bmE(b.pname)} ${bmE(b.pphone)}</td><td><span class="bm-pill" style="color:${b.pay==='paid'?'var(--neon4)':'var(--neon5)'}">${b.pay==='paid'?'PAID':'TO PAY'}</span></td><td>${b.weight||''}</td><td>${b.pkgs||''}</td><td>${b.total||''}</td><td style="white-space:nowrap"><button class="btn btn-yellow btn-xs" title="Poori bilty detail" onclick="bmShowBilty('${b.id}')">🔍</button> <button class="btn btn-purple btn-xs" onclick="bmOpenPrint('${b.id}')">🖨️</button> <button class="btn btn-neon btn-xs" onclick="bmEdit('${b.id}')">✏️</button> <button class="btn btn-red btn-xs" onclick="bmDel('${b.id}')">🗑️</button></td></tr>`).join('')||'<tr><td colspan="12" style="text-align:center;color:var(--text3)">Koi record nahi</td></tr>';
 }
 function bmDcLinks(s){return bmDcNos(s).map(no=>{const i=db.findIndex(r=>String(r.dcNo).trim()===no);return i<0?bmE(no):`<a href="#" onclick="quickView(${i});return false;" style="color:var(--neon)" title="Full DC dekhein">${bmE(no)}</a>`;}).join(', ');}
 function bmBiltiesForDc(no){no=String(no||'').trim();return bmData.bilties.filter(b=>bmDcNos(b.dc).includes(no));}
@@ -33247,7 +33258,7 @@ function bmDelAddr(id){const p=bmEl('bm-p-party').value.trim();bmData.partyAddr[
 function bmAddPerson(){const p=bmEl('bm-p-party').value.trim(),n=bmEl('bm-p-pn').value.trim();if(!p||!n){toast('Name likhein','error');return;}(bmData.persons[p]=bmData.persons[p]||[]).push({name:n,phone:bmEl('bm-p-pp').value.trim()});bmEl('bm-p-pn').value='';bmEl('bm-p-pp').value='';bmSave();bmRenderPartyMgr();toast('Person saved','success');}
 function bmDelPerson(i){const p=bmEl('bm-p-party').value.trim();bmData.persons[p].splice(i,1);bmSave();bmRenderPartyMgr();}
 // ---- PRINT ----
-const BM_PS_DEF={paper:'A4',cw:229,ch:162,rot:'90',al:'left',ew:220,eh:110,ox:0,oy:0,px:8,py:16,pw:200,gap:3,fsFrom:10,fsParty:20,fsAddr:12,fsPers:13,fsBot:12,bFrom:false,bParty:true,bAddr:false,bPers:true,bBot:false,sFrom:true,sBox:false,fpos:'br',fm:6,sBot:false,sPay:true,bpos:'bl',bm:6,sAddr:true,sAdda:true,v:2};
+const BM_PS_DEF={paper:'A4',cw:229,ch:162,rot:'90',al:'left',ew:220,eh:110,ox:0,oy:0,px:8,py:16,pw:200,gap:3,fsFrom:10,fsParty:20,fsAddr:12,fsPers:13,fsBot:12,bFrom:false,bParty:true,bAddr:false,bPers:true,bBot:false,sFrom:true,sBox:false,fpos:'br',fm:6,sBot:false,sPay:true,bpos:'bl',bm:6,sAddr:true,sAdda:true,sPo:true,sParty:true,sAttn:true,v:2};
 const bmPS=()=>Object.assign({},BM_PS_DEF,bmData.ps);
 function bmBottomText(r){
   const L=[];if(r.mode==='ada'){const a=bmData.adas.find(x=>x.id===r.adaId);if(a){L.push('Transport: '+a.name);if(r.track)L.push('Bilty #: '+r.track);const p=bmAdaPhones(a,r.city);p.fsd.forEach(x=>L.push('Faisalabad: '+x.num));p.dst.forEach(x=>L.push(r.city+': '+x.num));}}
@@ -33261,6 +33272,7 @@ function bmOpenPrint(id){
   bmEl('pr-party').value=r.party;bmPrParty(true);bmEl('pr-city').value=r.city;bmEl('pr-addr').value=r.addr;bmEl('pr-pname').value=r.pname;bmEl('pr-pphone').value=r.pphone;
   bmEl('pr-pay').value=r.pay||'';bmEl('pr-bottom').value=r.id?bmBottomText(r):'';
   bmEl('pr-adda').value=r.id?bmAddaShort(r):(bmEl('pr-adda').value||'');bmPrSyncTicks();
+  bmEl('pr-id').value=r.id||'';bmEl('pr-dc').value=r.dc||'';bmEl('pr-po').value=bmPoOf(r.dc);bmEl('pr-mode').value=r.mode||'ada';bmPrFillDcs();bmFillAdaSel('pr-ada',r.city,'ada',r.adaId||'');bmEl('pr-adawrap').style.display=(r.mode||'ada')==='ada'?'':'none';
   bmLoadPs();bmPrUpd();
 }
 let bmPrLastP='';
@@ -33272,25 +33284,54 @@ function bmPrSel(){const p=bmEl('pr-party').value.trim(),all=bmPrPeople(p);let o
   return out;}
 function bmAddaShort(r){if(!r)return '';if(r.mode==='ada')return bmAdaName(r.adaId);if(r.mode==='leopard')return 'Leopard';if(r.mode==='tcs')return 'TCS';return '';}
 function bmPrSyncTicks(){if(bmEl('pr-pname').value.trim())document.querySelectorAll('#pr-persbox input[data-i]').forEach(c=>c.checked=false);}
+function bmLastFor(p){return bmRecs(p).filter(b=>b.city||b.adaId).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0]||null;}
+function bmPoOf(s){const o=[];bmDcNos(s).forEach(no=>{const r=db.find(x=>String(x.dcNo).trim()===no);if(r&&r.poNo&&!o.includes(String(r.poNo).trim()))o.push(String(r.poNo).trim());});return o.join(', ');}
+function bmPrFillDcs(){const p=bmEl('pr-party').value.trim();bmEl('pr-dcs').innerHTML=db.filter(r=>!r.cancelled&&(!p||r.partyName===p)).sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,300).map(r=>`<option value="${bmE(r.dcNo)}">${bmE(r.partyName)} • ${bmE(r.date)}${r.poNo?' • PO '+bmE(r.poNo):''}</option>`).join('');}
+function bmPrDc(){const nos=bmDcNos(bmEl('pr-dc').value);const f=nos.length?db.find(x=>String(x.dcNo).trim()===nos[0]):null;
+  if(f&&!bmEl('pr-party').value.trim()){bmEl('pr-party').value=f.partyName;bmPrParty(true);}
+  bmEl('pr-po').value=bmPoOf(bmEl('pr-dc').value);bmPrUpd();}
+function bmPrVia(){const m=bmEl('pr-mode').value;bmEl('pr-adawrap').style.display=m==='ada'?'':'none';bmEl('pr-adda').value=bmAddaShort({mode:m,adaId:bmEl('pr-ada').value})||bmEl('pr-adda').value;bmPrUpd();}
+function bmPrSave(print){
+  const p=bmEl('pr-party').value.trim();if(!p){toast('Party select karein','error');return;}
+  const pe=bmPrSel()[0]||{name:'',phone:''},g=i=>bmEl('pr-'+i).value.trim(),mode=g('mode')||'ada';
+  const f={date:new Date().toISOString().slice(0,10),dc:bmDcNos(g('dc')).join(', '),party:p,city:g('city'),addr:g('addr'),mode,adaId:mode==='ada'?bmEl('pr-ada').value:'',pay:g('pay')||'topay',pname:pe.name,pphone:pe.phone};
+  let rec=bmData.bilties.find(b=>b.id===g('id'));
+  if(rec){const keep=rec.date;Object.assign(rec,f,{date:keep});}
+  else{rec=Object.assign({id:bmUid(),track:'',goods:'',pkgs:0,weight:0,freight:0,other:0,total:0,notes:'',pending:true},f);bmData.bilties.unshift(rec);}
+  if(rec.city&&!bmCities().includes(rec.city))bmData.cities.push(rec.city);
+  if(rec.city&&rec.addr){const pa=(bmData.partyAddr[p]=bmData.partyAddr[p]||[]);if(!pa.some(a=>a.city===rec.city&&a.addr===rec.addr))pa.push({id:bmUid(),city:rec.city,addr:rec.addr,mode:rec.mode,adaId:rec.adaId});}
+  if(rec.pname){const ps=(bmData.persons[p]=bmData.persons[p]||[]);if(!ps.some(x=>x.name===rec.pname&&x.phone===rec.pphone))ps.push({name:rec.pname,phone:rec.pphone});}
+  bmEl('pr-id').value=rec.id;bmSave();toast('Envelope record save ho gaya (bilty details baad mein bharein)','success');
+  try{bmRenderHist();}catch(e){}
+  if(print)bmDoPrint();
+}
 function bmPrParty(silent){
   const p=bmEl('pr-party').value.trim();
-  if(!silent&&p!==bmPrLastP){['addr','city','pname','pphone','adda','bottom'].forEach(i=>bmEl('pr-'+i).value='');}
+  if(!silent&&p!==bmPrLastP){['addr','city','pname','pphone','adda','bottom','dc','po','id'].forEach(i=>bmEl('pr-'+i).value='');bmEl('pr-mode').value='ada';}
   const changed=p!==bmPrLastP;bmPrLastP=p;
   bmEl('pr-addrsel').innerHTML='<option value="">-- Select address --</option>'+(bmData.partyAddr[p]||[]).map(a=>`<option value="${a.id}">${bmE(a.city)} — ${bmE((a.addr||'').slice(0,40))}</option>`).join('');
   const all=bmPrPeople(p),manual=bmEl('pr-pname').value.trim();
   bmEl('pr-persbox').innerHTML=all.length?all.map((x,i)=>`<label style="display:block;font-size:12px;padding:2px 0;cursor:pointer;"><input type="checkbox" data-i="${i}" ${(!manual&&i===0)?'checked':''} onchange="bmPrUpd()"> ${bmE(x.name)} ${bmE(x.phone)}</label>`).join(''):'<span style="color:var(--text3);font-size:12px;">Is party ka koi person save nahi — neechay Name/Phone likhein ya Parties tab mein add karein.</span>';
   try{const pd=partyDispatchData[p];if(pd){if(!bmEl('pr-addr').value&&pd.address&&!(bmData.partyAddr[p]||[]).length)bmEl('pr-addr').value=pd.address;if(!bmEl('pr-adda').value&&pd.transportAdda)bmEl('pr-adda').value=pd.transportAdda;}}catch(e){}
-  const ad=bmData.partyAddr[p]||[];if(!silent&&changed&&ad.length===1){bmEl('pr-addrsel').value=ad[0].id;bmPrAddr();return;}
+  bmPrFillDcs();
+  const L=bmLastFor(p);
+  if(!silent&&changed&&L){
+    if(!bmEl('pr-city').value)bmEl('pr-city').value=L.city||'';if(!bmEl('pr-addr').value)bmEl('pr-addr').value=L.addr||'';
+    bmEl('pr-mode').value=L.mode||'ada';bmFillAdaSel('pr-ada',L.city,'ada',L.adaId||'');bmEl('pr-adda').value=bmAddaShort(L)||bmEl('pr-adda').value;
+    if(L.pname){const k=all.findIndex(x=>x.name===L.pname);if(k>=0)document.querySelectorAll('#pr-persbox input[data-i]').forEach(c=>c.checked=(+c.dataset.i===k));}
+  }
+  bmFillAdaSel('pr-ada',bmEl('pr-city').value.trim(),'ada');bmEl('pr-adawrap').style.display=bmEl('pr-mode').value==='ada'?'':'none';
+  const ad=bmData.partyAddr[p]||[];if(!silent&&changed&&ad.length===1&&!L){bmEl('pr-addrsel').value=ad[0].id;bmPrAddr();return;}
   if(!silent)bmPrUpd();
 }
 function bmPrAddr(){const p=bmEl('pr-party').value.trim(),a=(bmData.partyAddr[p]||[]).find(x=>x.id===bmEl('pr-addrsel').value);if(a){bmEl('pr-city').value=a.city;bmEl('pr-addr').value=a.addr;const l=bmData.last[p+'|'+a.city];if(l&&!bmEl('pr-pname').value){bmEl('pr-pname').value=l.pname||'';bmEl('pr-pphone').value=l.pphone||'';}
-  bmEl('pr-bottom').value=bmBottomText({mode:a.mode,adaId:a.adaId,city:a.city});bmEl('pr-adda').value=bmAddaShort({mode:a.mode,adaId:a.adaId})||bmEl('pr-adda').value;}bmPrUpd();}
+  bmEl('pr-bottom').value=bmBottomText({mode:a.mode,adaId:a.adaId,city:a.city});bmEl('pr-adda').value=bmAddaShort({mode:a.mode,adaId:a.adaId})||bmEl('pr-adda').value;bmEl('pr-mode').value=a.mode||'ada';bmFillAdaSel('pr-ada',a.city,'ada',a.adaId||'');bmEl('pr-adawrap').style.display=(a.mode||'ada')==='ada'?'':'none';}bmPrUpd();}
 function bmPrPers(){const p=bmEl('pr-party').value.trim(),x=(bmData.persons[p]||[])[bmEl('pr-perssel').value];if(x){bmEl('pr-pname').value=x.name;bmEl('pr-pphone').value=x.phone;}bmPrUpd();}
 function bmLoadPs(){
   const s=bmPS(),v=(i,x)=>{bmEl('ps-'+i).value=x;},c=(i,x)=>{bmEl('ps-'+i).checked=!!x;};
   v('paper',s.paper);v('cw',s.cw);v('ch',s.ch);v('rot',s.rot);v('al',s.al);v('ew',s.ew);v('eh',s.eh);v('ox',s.ox);v('oy',s.oy);v('px',s.px);v('py',s.py);v('pw',s.pw);v('gap',s.gap);
   v('fs-from',s.fsFrom);v('fs-party',s.fsParty);v('fs-addr',s.fsAddr);v('fs-pers',s.fsPers);v('fs-bot',s.fsBot);v('fpos',s.fpos);v('fm',s.fm);v('bpos',s.bpos);v('bm',s.bm);
-  c('b-from',s.bFrom);c('b-party',s.bParty);c('b-addr',s.bAddr);c('b-pers',s.bPers);c('b-bot',s.bBot);c('s-from',s.sFrom);c('s-box',s.sBox);c('s-bot',s.sBot);c('s-pay',s.sPay);c('s-addr',s.sAddr);c('s-adda',s.sAdda);
+  c('b-from',s.bFrom);c('b-party',s.bParty);c('b-addr',s.bAddr);c('b-pers',s.bPers);c('b-bot',s.bBot);c('s-from',s.sFrom);c('s-box',s.sBox);c('s-bot',s.sBot);c('s-pay',s.sPay);c('s-addr',s.sAddr);c('s-adda',s.sAdda);c('s-po',s.sPo);c('s-party',s.sParty);c('s-attn',s.sAttn);
 }
 function bmPsReset(){bmData.ps={};bmSave();bmLoadPs();bmPrUpd();}
 function bmPsArrow(){bmData.ps=Object.assign({},bmPS(),{px:8,py:16,pw:200,al:'left',v:2});bmSave();bmLoadPs();bmPrUpd();toast('Print ab envelope ke left se shuru hoga — test print karke nudge buttons se set karein','success');}
@@ -33299,7 +33340,7 @@ function bmPsChg(){
   const g=i=>bmEl('ps-'+i),n=(i,d)=>g(i).value===''?d:+g(i).value,c=i=>g(i).checked,D=BM_PS_DEF;
   bmData.ps={paper:g('paper').value,cw:n('cw',D.cw),ch:n('ch',D.ch),rot:g('rot').value,al:g('al').value,ew:n('ew',D.ew),eh:n('eh',D.eh),ox:n('ox',0),oy:n('oy',0),px:n('px',D.px),py:n('py',D.py),pw:n('pw',D.pw),gap:n('gap',D.gap),
     fsFrom:n('fs-from',D.fsFrom),fsParty:n('fs-party',D.fsParty),fsAddr:n('fs-addr',D.fsAddr),fsPers:n('fs-pers',D.fsPers),fsBot:n('fs-bot',D.fsBot),
-    bFrom:c('b-from'),bParty:c('b-party'),bAddr:c('b-addr'),bPers:c('b-pers'),bBot:c('b-bot'),sFrom:c('s-from'),sBox:c('s-box'),fpos:g('fpos').value,fm:n('fm',D.fm),sBot:c('s-bot'),sPay:c('s-pay'),bpos:g('bpos').value,bm:n('bm',D.bm),sAddr:c('s-addr'),sAdda:c('s-adda'),v:2};
+    bFrom:c('b-from'),bParty:c('b-party'),bAddr:c('b-addr'),bPers:c('b-pers'),bBot:c('b-bot'),sFrom:c('s-from'),sBox:c('s-box'),fpos:g('fpos').value,fm:n('fm',D.fm),sBot:c('s-bot'),sPay:c('s-pay'),bpos:g('bpos').value,bm:n('bm',D.bm),sAddr:c('s-addr'),sAdda:c('s-adda'),sPo:c('s-po'),sParty:c('s-party'),sAttn:c('s-attn'),v:2};
   bmSave();bmPrUpd();
 }
 function bmPrintHTML(){
@@ -33310,9 +33351,9 @@ function bmPrintHTML(){
   const txt=(s.sBot&&v('bottom'))?`<div style="font-size:${s.fsBot}pt;font-weight:${fw(s.bBot)};line-height:1.25">${br(v('bottom'))}</div>`:'';
   const det=txt+tag;
   const addr=v('addr')+(v('city')&&!v('addr').toLowerCase().includes(v('city').toLowerCase())?'\n'+v('city'):'');
-  const ppl=bmPrSel().map(x=>`<div style="font-size:${s.fsPers}pt;font-weight:${fw(s.bPers)};margin-bottom:${s.gap}mm;line-height:1.25">${br('Attn: '+x.name+(x.phone?'\nPh: '+x.phone:''))}</div>`).join('');
+  const ppl=(s.sAttn===false?[]:bmPrSel()).map(x=>`<div style="font-size:${s.fsPers}pt;font-weight:${fw(s.bPers)};margin-bottom:${s.gap}mm;line-height:1.25">${br('Attn: '+x.name+(x.phone?'\nPh: '+x.phone:''))}</div>`).join('');
   const adda=(s.sAdda!==false&&v('adda'))?sec('Adda: '+v('adda'),s.fsPers,s.bPers):'';
-  const party=sec(v('party'),s.fsParty,s.bParty)+(s.sAddr!==false?sec(addr,s.fsAddr,s.bAddr):'')+ppl+adda;
+  const party=(s.sParty!==false?sec(v('party'),s.fsParty,s.bParty):'')+(s.sAddr!==false?sec(addr,s.fsAddr,s.bAddr):'')+ppl+((s.sPo!==false&&v('po'))?sec('PO: '+v('po'),s.fsPers,s.bPers):'')+adda;
   const cr=(p,m)=>({tl:`left:${m}mm;top:${m}mm;text-align:left`,tr:`right:${m}mm;top:${m}mm;text-align:right`,bl:`left:${m}mm;bottom:${m}mm;text-align:left`,br:`right:${m}mm;bottom:${m}mm;text-align:right`})[p];
   const from=s.sFrom?`<div class="z" style="${cr(s.fpos,s.fm)};font-size:${s.fsFrom}pt;font-weight:${fw(s.bFrom)};line-height:1.25">${br('FROM: '+(settings.companyName||'')+(settings.phone?'\n'+settings.phone:''))}</div>`:'';
   const below=(det&&s.bpos==='below')?`<div style="margin-top:${s.gap}mm">${det}</div>`:'';
@@ -33346,7 +33387,7 @@ const bmViaName=b=>b.mode==='ada'?(bmAdaName(b.adaId)||'Ada'):(BM_MODE[b.mode]||
 function bmDash(p){showTab('biltymgr');bmSub('dash');bmEl('bm-d-party').value=p;bmRenderDash();}
 function bmDcDated(s){return bmDcNos(s).map(no=>{const i=db.findIndex(r=>String(r.dcNo).trim()===no);return i<0?bmE(no):`<a href="#" onclick="quickView(${i});return false;" style="color:var(--neon)">${bmE(no)}</a> <span style="color:var(--text3);font-size:11px;">(${bmE(db[i].date)})</span>`;}).join('<br>');}
 function bmDashRows(p){
-  const rows=bmRecs(p).map(b=>({src:'bm',id:b.id,date:b.date,dc:b.dc,track:b.track,city:b.city,via:bmViaName(b),pay:b.pay,weight:+b.weight||0,pkgs:+b.pkgs||0,total:+b.total||0,b}));
+  const rows=bmRecs(p).map(b=>({src:'bm',pending:!!b.pending,id:b.id,date:b.date,dc:b.dc,track:b.track,city:b.city,via:bmViaName(b),pay:b.pay,weight:+b.weight||0,pkgs:+b.pkgs||0,total:+b.total||0,b}));
   const covered=new Set();bmRecs(p).forEach(b=>bmDcNos(b.dc).forEach(n=>covered.add(n)));
   db.forEach((r,i)=>{if(r.partyName===p&&!r.cancelled&&r.dispatch&&r.dispatch.method&&!covered.has(String(r.dcNo).trim())){const d=r.dispatch;
     rows.push({src:'old',idx:i,date:d.dispatchDate||r.date||'',dc:String(r.dcNo),track:d.trackingNo||'',city:'',via:d.method==='other'?(d.courierName||'Other'):(d.method==='bilty'?'Ada '+(d.addaName||''):String(d.method).toUpperCase()),pay:(d.freightBy==='Party'||d.freightBy==='party')?'topay':'',weight:parseFloat(d.weight)||0,pkgs:parseFloat(d.cartons)||0,total:getDCFreight(r)||0});}});
@@ -33381,7 +33422,7 @@ function bmRenderDash(){
     card('Pehli Bilty',first?bmE(first.date):'—','')+
     card('Aakhri Bilty',last?bmE(last.date):'—',last?bmAgo(last.date):'')+
     card('Total DCs',dcs.length,lastDc?'Last DC '+bmE(lastDc.dcNo)+' • '+bmE(lastDc.date):'')+
-    card('DC jin ki bilty nahi',noBilty.length,noBilty.length?'Neechay list dekhein':'Sab DCs ki bilty ho chuki')+
+    card('Bilty details baqi',rows.filter(x=>x.pending).length,'envelope gaya, bilty milne par bharein')+card('DC jin ki bilty nahi',noBilty.length,noBilty.length?'Neechay list dekhein':'Sab DCs ki bilty ho chuki')+
   `</div>`;
   if(last){h+=`<div class="card-title" style="font-size:14px;">🕒 Aakhri Bilty — poori detail</div>`+(last.src==='bm'?bmBiltyCard(last.b):`<div class="bm-box">📅 ${bmE(last.date)} • DC ${bmE(last.dc)} • ${bmE(last.via)} • Bilty: ${bmE(last.track||'-')} • Kharcha ${bmRs(last.total)}</div>`);}
   h+=`<div class="card-title" style="font-size:14px;">📊 Kahan kahan, kis se, kitna kharcha</div>`+
@@ -33389,7 +33430,7 @@ function bmRenderDash(){
     `<div class="bm-box"><b>Mahine wise kharcha:</b><br>${months.map(([k,v])=>`<span class="bm-pill" style="color:var(--neon4);margin:2px;">${bmE(k)}: ${v.n} bilty • ${bmRs(v.c)}</span>`).join(' ')||'—'}</div>`;
   if(noBilty.length)h+=`<div class="bm-box" style="border-color:var(--neon5)"><b style="color:var(--neon5)">⚠️ In DCs ki bilty/dispatch record nahi:</b><br>${noBilty.slice(0,40).map(r=>`<a href="#" onclick="quickView(${db.indexOf(r)});return false;" style="color:var(--neon)">DC ${bmE(r.dcNo)}</a> <span style="color:var(--text3);font-size:11px;">(${bmE(r.date)})</span>`).join(' • ')}${noBilty.length>40?' ...':''}</div>`;
   h+=`<div class="card-title" style="font-size:14px;">📜 Har bilty — kab, kahan, kitna kharcha</div><div style="overflow-x:auto;"><table class="items-table"><thead><tr><th>Bilty Date</th><th>DC (DC date)</th><th>Bilty/Track</th><th>City</th><th>Via / Ada</th><th>Pay</th><th>KG</th><th>Pkgs</th><th>Kharcha</th><th></th></tr></thead><tbody>`+
-    (rows.map(x=>`<tr><td>${bmE(x.date)}${x.src==='old'?' <span class="bm-pill" style="color:var(--text3)">purana</span>':''}</td><td>${bmDcDated(x.dc)}</td><td>${bmE(x.track)}</td><td>${bmE(x.city)}</td><td>${bmE(x.via)}</td><td>${x.pay?`<span class="bm-pill" style="color:${x.pay==='paid'?'var(--neon4)':'var(--neon5)'}">${x.pay==='paid'?'PAID':'TO PAY'}</span>`:''}</td><td>${x.weight||''}</td><td>${x.pkgs||''}</td><td><b>${x.total?bmRs(x.total):''}</b></td><td style="white-space:nowrap">${x.src==='bm'?`<button class="btn btn-yellow btn-xs" onclick="bmShowBilty('${x.id}')">🔍 Detail</button>`:`<button class="btn btn-neon btn-xs" onclick="quickView(${x.idx})">🔍 DC</button>`}</td></tr>`).join('')||'<tr><td colspan="10" style="text-align:center;color:var(--text3)">Is party ki abhi koi bilty nahi.</td></tr>')+
+    (rows.map(x=>`<tr><td>${bmE(x.date)}${x.src==='old'?' <span class="bm-pill" style="color:var(--text3)">purana</span>':''}</td><td>${bmDcDated(x.dc)}</td><td>${bmE(x.track)}${x.pending?' <span class="bm-pill" style="color:var(--neon5)">⏳ details baqi</span>':''}</td><td>${bmE(x.city)}</td><td>${bmE(x.via)}</td><td>${x.pay?`<span class="bm-pill" style="color:${x.pay==='paid'?'var(--neon4)':'var(--neon5)'}">${x.pay==='paid'?'PAID':'TO PAY'}</span>`:''}</td><td>${x.weight||''}</td><td>${x.pkgs||''}</td><td><b>${x.total?bmRs(x.total):''}</b></td><td style="white-space:nowrap">${x.src==='bm'?`<button class="btn btn-yellow btn-xs" onclick="bmShowBilty('${x.id}')">🔍 Detail</button>`:`<button class="btn btn-neon btn-xs" onclick="quickView(${x.idx})">🔍 DC</button>`}</td></tr>`).join('')||'<tr><td colspan="10" style="text-align:center;color:var(--text3)">Is party ki abhi koi bilty nahi.</td></tr>')+
     (n?`<tr style="font-weight:700;"><td colspan="6">TOTAL (${n} bilty)</td><td>${kg.toFixed(1)}</td><td>${pk}</td><td>${bmRs(tot)}</td><td></td></tr>`:'')+`</tbody></table></div>`;
   box.innerHTML=h;
 }
