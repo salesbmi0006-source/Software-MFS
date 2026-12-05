@@ -32856,7 +32856,7 @@ function wkPrintData(){
 const WK_PAGEH = 281*3.7795;   // A4 297mm - 2x8mm margin, px
 function wkSecTable(s,rows,o){
   const dd=o.cols?wkDs:wkD;
-  const body=rows.map(e=>`<tr><td class="d">${dd(e.date)}</td><td>${wkE(e.desc)}</td><td class="a">${wkN(e.amount)}</td></tr>`).join('')
+  const body=rows.map(e=>`<tr><td class="d">${dd(e.date)}</td><td class="n">${wkE(e.desc)}</td><td class="a">${wkN(e.amount)}</td></tr>`).join('')
     || (o.cont?'':`<tr><td></td><td style="color:#777">Koi entry nahi</td><td></td></tr>`);
   return `<div class="st">${s.title}${o.cont?' <small>(jari...)</small>':''}</div><table><thead><tr><th class="d">Date</th><th>${s.isG?'Note':'Description'}</th><th class="a">Amount</th></tr></thead><tbody>${body}${o.total?`<tr class="tt"><td colspan="2" class="a">Total</td><td class="a">${wkN(s.total)}</td></tr>`:''}</tbody></table>`;
 }
@@ -32869,9 +32869,10 @@ function wkGrandHtml(d){
   return `<div class="gb"><table class="gtab">${t.carry?r('Pichla baqaya (carry)',t.carry):''}${r('Total Paisa Liya (+)',t.g)}${r('Shop Kharcha (-)',t.s)}${r('Ghar Kharcha (-)',t.h)}${r('GRAND TOTAL',t.bal,1)}</table><div class="bt">${wkE(d.balTxt)}</div><div class="pr">Printed: ${new Date().toLocaleString('en-PK')}</div></div>`;
 }
 function wkA4Css(fs,cols){
-  const pd=Math.max(0.5,fs*0.17), px=pd*1.8;
-  const dW=cols?Math.max(14,fs*1.6):24, aW=cols?Math.max(16,fs*1.8):30;
-  return `.wkp{width:194mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:${fs}px;line-height:1.2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  const cmp=cols&&fs<9;   // compact: ek line ki row, chota padding, lambi description kat jaye
+  const pd=cmp?0.3:Math.max(0.5,fs*0.17), px=cmp?1.2:pd*1.8;
+  const dW=cols?(cmp?Math.max(8.5,fs*1.5):Math.max(14,fs*1.6)):24, aW=cols?(cmp?Math.max(10,fs*1.7):Math.max(16,fs*1.8)):30;
+  return `.wkp{width:194mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:${fs}px;line-height:${cmp?1.1:1.2};-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .wkp .co{font-size:${fs+2}px;font-weight:bold;text-align:center}
 .wkp h1{font-size:${fs+6}px;margin:1px 0;text-align:center}
 .wkp .sub{text-align:center;margin-bottom:${(fs*0.5).toFixed(1)}px}
@@ -32883,6 +32884,7 @@ function wkA4Css(fs,cols){
 .wkp th.d{width:${dW.toFixed(1)}mm}
 .wkp th.a{width:${aW.toFixed(1)}mm;text-align:right}
 .wkp td.d{white-space:nowrap}
+${cmp?'.wkp td.n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}':''}
 .wkp td.a{text-align:right;white-space:nowrap}
 .wkp tr{break-inside:avoid;page-break-inside:avoid}
 .wkp thead{display:table-header-group}
@@ -32939,7 +32941,9 @@ function wkA4Plan(d,pref){
     const tryP=(P,fl)=>{ for(const fs of fl){
       if(pref!=='cols'){const r=wkStackPlan(d,fs,P); if(r) return r;}
       if(pref!=='stack'){const r=wkColsPlan(d,fs,P); if(r) return r;} } return null; };
-    return tryP(1,list(13,9)) || tryP(2,list(13,6.5))
+    return tryP(1,list(13,9))                       // 1 sheet, bara font
+      || (pref!=='stack' && (()=>{ for(const fs of list(8.5,6)){ const r=wkColsPlan(d,fs,1); if(r) return r; } return null; })())  // 1 sheet, 3 table side-by-side, chota font
+      || tryP(2,list(13,5))                      // 2 sheets
       || {mode:'stack',fs:6.5,pages:[wkStackHtml(d)],css:wkA4Css(6.5,false),over:true};
   } finally { if(wkMeasurer.f){ wkMeasurer.f.remove(); wkMeasurer.f=null; } }
 }
