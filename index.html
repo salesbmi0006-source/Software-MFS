@@ -32712,7 +32712,7 @@ function wkHisabView(adm){
     ${t.carry?`Pichla baqaya (carry): <b>${wkN(t.carry)}</b><br>`:''}
     ➕ Total Paisa Liya: <b>${wkN(t.g)}</b><br>➖ Shop Kharcha: <b>${wkN(t.s)}</b><br>➖ Ghar Kharcha: <b>${wkN(t.h)}</b><br>
     <div style="font-size:17px;margin-top:6px;border-top:1px solid var(--border2);padding-top:6px">🧮 Grand Total: <b>${wkN(t.bal)}</b><br><span style="font-size:13px">${wkBalText(t.bal)}</span></div></div>
-    <div class="flex-gap" style="margin-top:10px;flex-wrap:wrap"><button class="btn btn-purple" onclick="wkPdf()">📄 PDF</button><button class="btn btn-green" onclick="wkExcel()">📊 Excel</button></div>`;
+    ${wkPrintBar()}`;
   if(adm){
     h+=`<div class="accent-box" style="margin-top:14px"><b>🔒 Hisab Close karo</b><div style="font-size:12px;color:var(--text3);margin:4px 0">Chuni hui date tak ki sab open entries close ho jayengi aur naya hisab shuru hoga. Pehle PDF/Excel download kar lein.</div>
       <div class="form-row"><div class="form-group"><label>Is date tak close karo</label><input type="date" id="wk-close-to" value="${wkToday()}"></div>
@@ -32817,41 +32817,215 @@ function wkReopen(){
   wkData.carry=p.carryIn||0; logAudit('reopen','Worker Khata','Hisab reopen',p,undefined);
   wkSave(); wkRender();
 }
+// ==================== WORKER KHATA PRINT (v121) ====================
+// A4: auto-fit — pura hisab 1 sheet ma, warna zyada se zyada 2 sheets. Thermal: 58/80mm roll.
+const WK_PP_DEF={a4Layout:'auto',thW:'80',thFs:'12',thBold:'1'};
+function wkPP(){ const p=Object.assign({},WK_PP_DEF); try{const x=JSON.parse(localStorage.getItem('wkPrintPrefs')||'null'); if(x) Object.assign(p,x);}catch(e){} return p; }
+function wkPPSet(k,v){ const p=wkPP(); p[k]=v; try{localStorage.setItem('wkPrintPrefs',JSON.stringify(p));}catch(e){} }
+function wkPrintBar(){
+  const p=wkPP();
+  const o=(v,l,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${l}</option>`;
+  return `<div class="flex-gap" style="margin-top:10px;flex-wrap:wrap">
+    <button class="btn btn-purple" onclick="wkPrint('a4')">🖨️ A4 Print</button>
+    <button class="btn btn-neon" onclick="wkPrint('thermal')">🧾 Thermal Print</button>
+    <button class="btn btn-purple" onclick="wkPdf()">📄 PDF</button>
+    <button class="btn btn-green" onclick="wkExcel()">📊 Excel</button></div>
+  <div class="accent-box" style="margin-top:8px;font-size:12px"><b>⚙️ Print Settings</b> <span style="color:var(--text3)">(auto save)</span>
+    <div class="form-row" style="margin-top:6px">
+      <div class="form-group"><label>A4 Layout</label><select onchange="wkPPSet('a4Layout',this.value)">${o('auto','Auto (1 sheet, warna max 2)',p.a4Layout)}${o('stack','Upar-neeche (3 tables)',p.a4Layout)}${o('cols','Teen column side-by-side',p.a4Layout)}</select></div>
+      <div class="form-group"><label>Thermal Width</label><select onchange="wkPPSet('thW',this.value)">${o('80','80 mm',p.thW)}${o('58','58 mm',p.thW)}</select></div>
+      <div class="form-group"><label>Thermal Text Size</label><select onchange="wkPPSet('thFs',this.value)">${[10,11,12,13,14,16].map(n=>o(n,n+' px',p.thFs)).join('')}</select></div>
+      <div class="form-group"><label>Thermal Text</label><select onchange="wkPPSet('thBold',this.value)">${o('1','Bold',p.thBold)}${o('0','Normal',p.thBold)}</select></div>
+    </div>
+    <div style="color:var(--text3)">A4: records zyada hon to font khud chota ho kar 1 sheet ma aayega; phir bhi na aaye to 2 sheets. Print dialog ma <b>Scale 100%</b>, <b>Headers/footers off</b> rakhein.</div></div>`;
+}
+const wkDs = d => { if(!d) return ''; const a=d.split('-'); return a.length===3?`${a[2]}-${a[1]}-${a[0].slice(2)}`:d; };
+function wkPrintData(){
+  const {from,to,status}=wkF, t=wkTotals(status,from,to);
+  const per=wkF.period?wkData.periods.find(p=>p.id===wkF.period):null;
+  const secs=[['given','Paisa Liya'],['shop','Shop Kharcha'],['home','Ghar Kharcha']].map(([ty,title])=>{
+    const rows=wkRows(ty,status,from,to); return {ty,title,rows,total:wkSum(rows),isG:ty==='given'}; });
+  const periodTxt=per?`Hisab: ${wkD(per.from)} to ${wkD(per.to)} (closed)`
+    :`Period: ${from?wkD(from):'shuru'} to ${to?wkD(to):'aaj'}  |  ${status==='open'?'Chal raha hisab':status==='closed'?'Closed hisab':'Sab data'}`;
+  const balTxt=t.bal>=0?`Worker ke paas baqi: ${wkN(t.bal)} (wapis lena hai)`:`Worker ko dena hai: ${wkN(-t.bal)}`;
+  const company=(typeof settings!=='undefined'&&settings&&settings.companyName)||'SAU CORPORATION';
+  return {t,secs,periodTxt,balTxt,name:wkData.settings.workerName,company};
+}
+
+// ---------- A4 ----------
+const WK_PAGEH = 281*3.7795;   // A4 297mm - 2x8mm margin, px
+function wkSecTable(s,rows,o){
+  const dd=o.cols?wkDs:wkD;
+  const body=rows.map(e=>`<tr><td class="d">${dd(e.date)}</td><td>${wkE(e.desc)}</td><td class="a">${wkN(e.amount)}</td></tr>`).join('')
+    || (o.cont?'':`<tr><td></td><td style="color:#777">Koi entry nahi</td><td></td></tr>`);
+  return `<div class="st">${s.title}${o.cont?' <small>(jari...)</small>':''}</div><table><thead><tr><th class="d">Date</th><th>${s.isG?'Note':'Description'}</th><th class="a">Amount</th></tr></thead><tbody>${body}${o.total?`<tr class="tt"><td colspan="2" class="a">Total</td><td class="a">${wkN(s.total)}</td></tr>`:''}</tbody></table>`;
+}
+function wkHeadHtml(d,cont){
+  return cont?`<div class="hd2">Worker Khata - ${wkE(d.name)} <small>(page 2)</small></div>`
+   :`<div class="hd"><div class="co">${wkE(d.company)}</div><h1>Worker Khata - ${wkE(d.name)}</h1><div class="sub">${wkE(d.periodTxt)}</div></div>`;
+}
+function wkGrandHtml(d){
+  const t=d.t, r=(l,v,b)=>`<tr${b?' class="gt"':''}><td>${l}</td><td class="a">${wkN(v)}</td></tr>`;
+  return `<div class="gb"><table class="gtab">${t.carry?r('Pichla baqaya (carry)',t.carry):''}${r('Total Paisa Liya (+)',t.g)}${r('Shop Kharcha (-)',t.s)}${r('Ghar Kharcha (-)',t.h)}${r('GRAND TOTAL',t.bal,1)}</table><div class="bt">${wkE(d.balTxt)}</div><div class="pr">Printed: ${new Date().toLocaleString('en-PK')}</div></div>`;
+}
+function wkA4Css(fs,cols){
+  const pd=Math.max(0.5,fs*0.17), px=pd*1.8;
+  const dW=cols?Math.max(14,fs*1.6):24, aW=cols?Math.max(16,fs*1.8):30;
+  return `.wkp{width:194mm;font-family:Arial,Helvetica,sans-serif;color:#000;font-size:${fs}px;line-height:1.2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.wkp .co{font-size:${fs+2}px;font-weight:bold;text-align:center}
+.wkp h1{font-size:${fs+6}px;margin:1px 0;text-align:center}
+.wkp .sub{text-align:center;margin-bottom:${(fs*0.5).toFixed(1)}px}
+.wkp .hd2{font-weight:bold;margin-bottom:4px;border-bottom:1px solid #000}
+.wkp .st{font-weight:bold;font-size:${fs+2}px;margin:${(fs*0.6).toFixed(1)}px 0 ${(fs*0.25).toFixed(1)}px;break-after:avoid;page-break-after:avoid}
+.wkp table{width:100%;border-collapse:collapse;table-layout:fixed}
+.wkp th,.wkp td{border:1px solid #555;padding:${pd.toFixed(2)}px ${px.toFixed(2)}px;vertical-align:top;overflow-wrap:anywhere;text-align:left}
+.wkp th{background:#dfe5ee}
+.wkp th.d{width:${dW.toFixed(1)}mm}
+.wkp th.a{width:${aW.toFixed(1)}mm;text-align:right}
+.wkp td.d{white-space:nowrap}
+.wkp td.a{text-align:right;white-space:nowrap}
+.wkp tr{break-inside:avoid;page-break-inside:avoid}
+.wkp thead{display:table-header-group}
+.wkp tr.tt td{font-weight:bold;background:#eee}
+.wkp .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3mm;align-items:start}
+.wkp .gb{margin-top:${(fs*0.8).toFixed(1)}px;break-inside:avoid;page-break-inside:avoid}
+.wkp table.gtab{table-layout:auto;width:95mm;margin-left:auto}
+.wkp .gtab tr.gt td{font-weight:bold;font-size:${fs+2}px;background:#e6e6e6}
+.wkp .bt{text-align:right;font-weight:bold;margin-top:3px}
+.wkp .pr{text-align:right;color:#555;font-size:${Math.max(6,fs-2)}px;margin-top:2px}`;
+}
+function wkMeasurer(){
+  if(wkMeasurer.f) return wkMeasurer.f;
+  const f=document.createElement('iframe');
+  f.style.cssText='position:fixed;left:-10000px;top:0;width:210mm;height:300mm;border:0;visibility:hidden';
+  document.body.appendChild(f);
+  const dc=f.contentDocument; dc.open();
+  dc.write('<!DOCTYPE html><html><head><meta charset="utf-8"><style id="s"></style></head><body style="margin:0"></body></html>'); dc.close();
+  return (wkMeasurer.f=f);
+}
+function wkMeasure(css,html){
+  const dc=wkMeasurer().contentDocument;
+  dc.getElementById('s').textContent=css; dc.body.innerHTML=html;
+  return dc.body.firstElementChild.getBoundingClientRect().height;
+}
+function wkStackHtml(d){ return `<div class="wkp">${wkHeadHtml(d)}${d.secs.map(s=>wkSecTable(s,s.rows,{total:true})).join('')}${wkGrandHtml(d)}</div>`; }
+function wkStackPlan(d,fs,P){
+  const css=wkA4Css(fs,false), html=wkStackHtml(d);
+  return wkMeasure(css,html)<=P*WK_PAGEH-P*22 ? {mode:'stack',fs,pages:[html],css} : null;
+}
+function wkColsPage(d,a,b,first,last){
+  const cells=d.secs.map(s=>{
+    if(a>0 && s.rows.length<=a) return '<div></div>';
+    const rows=s.rows.slice(a,b===Infinity?undefined:b);
+    return `<div>${wkSecTable(s,rows,{total:b>=s.rows.length,cont:a>0,cols:true})}</div>`;
+  }).join('');
+  return `<div class="wkp">${wkHeadHtml(d,!first)}<div class="cols">${cells}</div>${last?wkGrandHtml(d):''}</div>`;
+}
+function wkColsPlan(d,fs,P){
+  const css=wkA4Css(fs,true), max=Math.max(0,...d.secs.map(s=>s.rows.length)), H=WK_PAGEH-14;
+  const one=wkColsPage(d,0,Infinity,true,true);
+  if(wkMeasure(css,one)<=H) return {mode:'cols',fs,pages:[one],css};
+  if(P<2) return null;
+  let lo=0, hi=max;
+  while(lo<hi){ const mid=Math.ceil((lo+hi)/2); if(wkMeasure(css,wkColsPage(d,0,mid,true,false))<=H) lo=mid; else hi=mid-1; }
+  if(lo<=0) return null;
+  const p2=wkColsPage(d,lo,Infinity,false,true);
+  if(wkMeasure(css,p2)<=H) return {mode:'cols',fs,pages:[wkColsPage(d,0,lo,true,false),p2],css};
+  return null;
+}
+function wkA4Plan(d,pref){
+  const list=(a,b)=>{const r=[];for(let x=a;x>=b-1e-9;x-=0.5)r.push(x);return r;};
+  try{
+    const tryP=(P,fl)=>{ for(const fs of fl){
+      if(pref!=='cols'){const r=wkStackPlan(d,fs,P); if(r) return r;}
+      if(pref!=='stack'){const r=wkColsPlan(d,fs,P); if(r) return r;} } return null; };
+    return tryP(1,list(13,9)) || tryP(2,list(13,6.5))
+      || {mode:'stack',fs:6.5,pages:[wkStackHtml(d)],css:wkA4Css(6.5,false),over:true};
+  } finally { if(wkMeasurer.f){ wkMeasurer.f.remove(); wkMeasurer.f=null; } }
+}
+
+// ---------- Thermal ----------
+function wkThermalHtml(d,tw,fs,bold){
+  const cw=tw<=58?50:72;
+  const css=`@page{size:${tw}mm auto;margin:0}
+html,body{margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{width:${cw}mm;margin-left:2mm;padding:2mm 0;font-family:Arial,Helvetica,sans-serif;font-size:${fs}px;font-weight:${bold?'bold':'normal'};color:#000;line-height:1.25}
+.c{text-align:center}table{width:100%;border-collapse:collapse}
+td{padding:1px 2px;vertical-align:top;overflow-wrap:anywhere}td.d{white-space:nowrap}td.a{text-align:right;white-space:nowrap}
+.ts{margin-top:6px;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:2px 0;font-size:${fs+1}px;text-align:center;font-weight:bold}
+tr.tt td{border-top:1px solid #000;font-weight:bold}
+.sm{display:flex;justify-content:space-between;gap:6px}
+.gt{font-size:${fs+2}px;font-weight:bold;border-top:2px solid #000;border-bottom:2px solid #000;margin:3px 0;padding:2px 0}`;
+  const sec=s=>`<div class="ts">${s.title}</div><table>${s.rows.map(e=>`<tr><td class="d">${wkDs(e.date)}</td><td>${wkE(e.desc)}</td><td class="a">${wkN(e.amount)}</td></tr>`).join('')||'<tr><td colspan="3" class="c">-</td></tr>'}<tr class="tt"><td colspan="2">Total</td><td class="a">${wkN(s.total)}</td></tr></table>`;
+  const t=d.t, ln=(l,v)=>`<div class="sm"><span>${l}</span><span>${wkN(v)}</span></div>`;
+  const body=`<div class="c" style="font-size:${fs+3}px;font-weight:bold">${wkE(d.company)}</div>
+    <div class="c" style="font-weight:bold">WORKER KHATA - ${wkE(d.name)}</div>
+    <div class="c" style="font-size:${fs-1}px">${wkE(d.periodTxt)}</div>
+    ${d.secs.map(sec).join('')}
+    <div class="ts">GRAND TOTAL</div>
+    ${t.carry?ln('Pichla baqaya',t.carry):''}${ln('Paisa Liya (+)',t.g)}${ln('Shop Kharcha (-)',t.s)}${ln('Ghar Kharcha (-)',t.h)}
+    <div class="sm gt"><span>GRAND TOTAL</span><span>${wkN(t.bal)}</span></div>
+    <div class="c">${wkE(d.balTxt)}</div>
+    <div class="c" style="font-size:${fs-2}px;margin-top:6px;font-weight:normal">Printed: ${new Date().toLocaleString('en-PK')}</div>`;
+  return {css,body};
+}
+function wkPrint(size){
+  const w=window.open('','_blank');
+  if(!w){toast('Popup blocked — browser mein popups allow karein','warning');return;}
+  const d=wkPrintData(), p=wkPP(), title='Worker Khata - '+d.name;
+  let css,body;
+  if(size==='thermal'){
+    const r=wkThermalHtml(d,parseInt(p.thW)||80,parseFloat(p.thFs)||12,p.thBold!=='0'); css=r.css; body=r.body;
+  } else {
+    const plan=wkA4Plan(d,p.a4Layout);
+    if(plan.over) toast('Records bohot zyada hain — 2 se zyada sheets lag sakti hain','warning');
+    css=`@page{size:A4 portrait;margin:8mm}html,body{margin:0;padding:0}@media print{.noprint{display:none}}.pb{page-break-before:always;break-before:page}`+plan.css;
+    body=`<div class="noprint" style="font:12px Arial;background:#fffbe0;border:1px solid #cc9;padding:6px;margin:0 0 8px">A4 auto-fit: ${plan.mode==='cols'?'Teen column':'Upar-neeche'}, font ${plan.fs}px, ${plan.pages.length>1||plan.over?'2 sheets':'1 sheet (ya 2 tak)'} — Print dialog ma Scale 100% / Margins Default rakhein.</div>`
+      +plan.pages.map((h,i)=>i?`<div class="pb">${h}</div>`:h).join('');
+  }
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${wkE(title)}</title><style>${css}</style></head><body>${body}</body></html>`);
+  w.document.close(); setTimeout(()=>w.print(),400);
+}
+
+// ---------- PDF (auto-fit: 1 page, warna max 2) ----------
 function wkPdf(){
   if(!window.jspdf){toast('PDF library load nahi hui','error');return;}
-  const {from,to,status}=wkF, t=wkTotals(status,from,to);
-  const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
-  const pH=doc.internal.pageSize.getHeight();
-  const per=wkF.period?wkData.periods.find(p=>p.id===wkF.period):null;
-  doc.setFontSize(18); doc.setFont(undefined,'bold'); doc.text('Worker Khata - '+wkData.settings.workerName,14,16);
-  doc.setFont(undefined,'normal'); doc.setFontSize(11);
-  doc.text(per?`Hisab: ${wkD(per.from)} to ${wkD(per.to)} (closed)`:`Period: ${from?wkD(from):'shuru'} to ${to?wkD(to):'aaj'}  |  ${status==='open'?'Chal raha hisab':status==='closed'?'Closed hisab':'Sab data'}`,14,23);
-  let y=30;
-  [['given','Paisa Liya'],['shop','Shop Kharcha'],['home','Ghar Kharcha']].forEach(([ty,title])=>{
-    const rows=wkRows(ty,status,from,to), isG=ty==='given';
-    if(y>pH-60){doc.addPage();y=18;}
-    doc.setFontSize(14); doc.setFont(undefined,'bold'); doc.text(title,14,y+4); doc.setFont(undefined,'normal');
-    doc.autoTable({startY:y+7,theme:'grid',margin:{left:14,right:14,bottom:16},
-      head:[['Date',isG?'Note':'Description','Amount']],
-      body:rows.length?rows.map(e=>[wkD(e.date),e.desc||'',wkN(e.amount)]):[['','Koi entry nahi','']],
-      foot:[['','Total',wkN(wkSum(rows))]],
-      styles:{fontSize:11,cellPadding:2.5,overflow:'linebreak',textColor:20},
-      headStyles:{fillColor:[40,60,90],textColor:255,fontSize:11},
-      footStyles:{fillColor:[225,225,225],textColor:0,fontStyle:'bold',fontSize:12},
-      columnStyles:{0:{cellWidth:30},2:{cellWidth:40,halign:'right'}},
-      didParseCell:d=>{ if(d.column.index===2) d.cell.styles.halign='right'; }});
-    y=doc.lastAutoTable.finalY+10;
-  });
-  if(y>pH-60){doc.addPage();y=18;}
-  doc.setFontSize(14); doc.setFont(undefined,'bold'); doc.text('Grand Total',14,y+4); doc.setFont(undefined,'normal');
-  const sb=[...(t.carry?[['Pichla baqaya (carry)',wkN(t.carry)]]:[]),['Total Paisa Liya',wkN(t.g)],['Shop Kharcha (-)',wkN(t.s)],['Ghar Kharcha (-)',wkN(t.h)],['GRAND TOTAL',wkN(t.bal)]];
-  doc.autoTable({startY:y+7,theme:'grid',margin:{left:14,right:14,bottom:16},body:sb,
-    styles:{fontSize:12,cellPadding:3,textColor:20},columnStyles:{1:{cellWidth:50,halign:'right'}},
-    didParseCell:d=>{ if(d.row.index===sb.length-1){d.cell.styles.fontStyle='bold';d.cell.styles.fillColor=[225,225,225];d.cell.styles.fontSize=13;} }});
-  doc.setFontSize(12);
-  doc.text(t.bal>=0?`Worker ke paas baqi: ${wkN(t.bal)} (wapis lena hai)`:`Worker ko dena hai: ${wkN(-t.bal)}`,14,doc.lastAutoTable.finalY+9);
-  const n=doc.internal.getNumberOfPages();
-  for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(9);doc.setTextColor(120);doc.text(`Page ${i}/${n}`,doc.internal.pageSize.getWidth()-14,pH-8,{align:'right'});doc.setTextColor(0);}
+  const d=wkPrintData();
+  const build=fs=>{
+    const doc=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4'});
+    const pH=doc.internal.pageSize.getHeight(), cp=Math.max(0.6,fs*0.18);
+    doc.setFontSize(16); doc.setFont(undefined,'bold'); doc.text('Worker Khata - '+d.name,14,14);
+    doc.setFont(undefined,'normal'); doc.setFontSize(Math.max(8,fs)); doc.text(d.periodTxt,14,20);
+    let y=25;
+    d.secs.forEach(s=>{
+      if(y>pH-35){doc.addPage();y=14;}
+      doc.setFontSize(fs+3); doc.setFont(undefined,'bold'); doc.text(s.title,14,y+3); doc.setFont(undefined,'normal');
+      doc.autoTable({startY:y+5,theme:'grid',margin:{left:14,right:14,bottom:14},showFoot:'lastPage',
+        head:[['Date',s.isG?'Note':'Description','Amount']],
+        body:s.rows.length?s.rows.map(e=>[wkD(e.date),e.desc||'',wkN(e.amount)]):[['','Koi entry nahi','']],
+        foot:[['','Total',wkN(s.total)]],
+        styles:{fontSize:fs,cellPadding:cp,overflow:'linebreak',textColor:20},
+        headStyles:{fillColor:[40,60,90],textColor:255,fontSize:fs},
+        footStyles:{fillColor:[225,225,225],textColor:0,fontStyle:'bold',fontSize:fs+1},
+        columnStyles:{0:{cellWidth:fs>=9?28:24},2:{cellWidth:36,halign:'right'}},
+        didParseCell:x=>{ if(x.column.index===2) x.cell.styles.halign='right'; }});
+      y=doc.lastAutoTable.finalY+6;
+    });
+    if(y>pH-48){doc.addPage();y=14;}
+    doc.setFontSize(fs+3); doc.setFont(undefined,'bold'); doc.text('Grand Total',14,y+3); doc.setFont(undefined,'normal');
+    const t=d.t, sb=[...(t.carry?[['Pichla baqaya (carry)',wkN(t.carry)]]:[]),['Total Paisa Liya',wkN(t.g)],['Shop Kharcha (-)',wkN(t.s)],['Ghar Kharcha (-)',wkN(t.h)],['GRAND TOTAL',wkN(t.bal)]];
+    doc.autoTable({startY:y+5,theme:'grid',margin:{left:14,right:14,bottom:14},body:sb,
+      styles:{fontSize:fs+1,cellPadding:cp,textColor:20},columnStyles:{1:{cellWidth:50,halign:'right'}},
+      didParseCell:x=>{ if(x.row.index===sb.length-1){x.cell.styles.fontStyle='bold';x.cell.styles.fillColor=[225,225,225];} }});
+    doc.setFontSize(fs+1); doc.text(d.balTxt,14,doc.lastAutoTable.finalY+7);
+    const n=doc.internal.getNumberOfPages();
+    for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(120);doc.text(`Page ${i}/${n}`,doc.internal.pageSize.getWidth()-14,pH-6,{align:'right'});doc.setTextColor(0);}
+    return doc;
+  };
+  let doc=null;
+  for(let fs=11;fs>=9&&!doc;fs-=0.5){const x=build(fs); if(x.internal.getNumberOfPages()<=1) doc=x;}
+  for(let fs=11;fs>=6.5&&!doc;fs-=0.5){const x=build(fs); if(x.internal.getNumberOfPages()<=2) doc=x;}
+  if(!doc){doc=build(6.5); toast('Records bohot zyada hain — PDF 2 se zyada pages ka hai','warning');}
   doc.save('WorkerKhata_'+wkToday()+'.pdf');
 }
 function wkExcel(){
