@@ -2588,7 +2588,7 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
         <div style="font-size:11px;color:var(--text3);margin-top:4px;">ON: "Present" click karne par time-popup khulta hai (kaun, kitne baje aya, duty start se kitne minute late/early). Time badal bhi sakte hain. OFF: "Present" direct lag jata hai.</div>
       </div>
     </div>
-    <div style="margin-top:6px;font-weight:700;font-size:12px;">💸 Fine Settings <span style="font-weight:400;color:var(--text3);">(sirf record/report ke liye — salary se koi link nahi)</span></div>
+    <div style="margin-top:6px;font-weight:700;font-size:12px;">💸 Fine Settings <span style="font-weight:400;color:var(--text3);">(late fine salary slip se auto minus hota hai)</span></div>
     <div class="form-row">
       <div class="form-group">
         <label class="toggle-wrap" style="cursor:pointer;">
@@ -2624,7 +2624,7 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
     <div class="card-header">
       <div class="card-title">🕒 Time Record &amp; Fine Reports</div>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Har employee ka kab aya / kab gaya / kitne minute late — date-wise ya monthly/weekly. Fine report alag hai. Dono ka salary se koi link nahi (sirf record). PDF ya Thermal printer (58/80mm) dono mein nikal sakte hain.</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Har employee ka kab aya / kab gaya / kitne minute late — date-wise ya monthly/weekly. Fine report alag hai. Late fine salary slip se auto minus hota hai. PDF ya Thermal printer (58/80mm) dono mein nikal sakte hain.</div>
     <div class="form-row">
       <div class="form-group"><label>Employee</label><select id="tr-emp"></select></div>
       <div class="form-group"><label>From</label><input type="date" id="tr-from"></div>
@@ -2650,7 +2650,7 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
     <div class="card-header">
       <div class="card-title">💸 Monthly Fine Report (Late / Fine Only)</div>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Month select karein — sirf wo active workers aur wo dates dikhengi jin par late/fine laga hai (date, time, late by, fine). Har worker ka alag total, aur last mein Grand Total. Salary se koi link nahi.</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Month select karein — sirf wo active workers aur wo dates dikhengi jin par late/fine laga hai (date, time, late by, fine). Har worker ka alag total, aur last mein Grand Total. Ye fine salary slip mein auto minus hota hai.</div>
     <div class="form-row">
       <div class="form-group"><label>Month</label><input type="month" id="mf-month" onchange="showMonthlyFine()"></div>
       <div class="form-group"><label>Worker</label><select id="mf-emp"></select></div>
@@ -2678,11 +2678,13 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
       <div class="form-group" style="align-self:flex-end;"><button class="btn btn-neon btn-sm" onclick="generateMonthlySalarySlips()">⚙️ Generate / Refresh Slips</button></div>
       <div class="form-group" style="align-self:flex-end;"><button class="btn btn-purple btn-sm" onclick="downloadAllSalarySlipsPDF()">📄 Download All (PDF)</button></div>
       <div class="form-group" style="align-self:flex-end;"><button class="btn btn-sm" style="background:var(--bg3);border:1px solid #ffb020;color:#ffb020;" onclick="downloadOvertimeSlipsPDF()" title="A separate PDF that lists ONLY the auto-calculated Overtime (date, check-in, check-out, OT hours, OT amount) for every employee this month">⏱️ Overtime Salary Slip (PDF)</button></div>
+      <div class="form-group" style="align-self:flex-end;"><select id="salary-basis" title="Compact slip ka net kaise nikle"><option value="full">Net: Pura Salary − Cuttings</option><option value="present">Net: Present Days × Rate</option></select></div>
+      <div class="form-group" style="align-self:flex-end;"><button class="btn btn-green btn-sm" onclick="printAllActiveSlipsA4()" title="Sab active workers ki chhoti slips ek A4 page par — kaat kar worker ko do">🖨️ Active Workers — Compact Slips (A4)</button></div>
     </div>
-    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Only Absent days reduce salary (per-day rate = Base Salary ÷ days in month). Leave days are paid, same as Present. Bonus adds to net pay; Advance is deducted (since it was already paid out).</div>
+    <div style="font-size:11px;color:var(--text3);margin-bottom:8px;">Only Absent days reduce salary (per-day rate = Base Salary ÷ days in month). Leave days are paid, same as Present. Bonus adds to net pay; Advance is deducted (since it was already paid out). Half Day = aadhe din ki cutting. Late Fine (Enable Fine ON ho to) auto minus hota hai.</div>
     <div style="overflow-x:auto;">
       <table class="items-table">
-        <thead><tr><th>Employee</th><th>Present</th><th>Absent</th><th>Leave</th><th>Base Salary</th><th>Deduction</th><th>Bonus/OT</th><th>Advance</th><th>Tax/EOBI/PF</th><th title="Full base salary minus only Absent deduction">Net (Full Month)</th><th title="Present days × per-day rate — final payable">Net (Present-Based)</th><th></th><th>Share</th></tr></thead>
+        <thead><tr><th>Employee</th><th>Present</th><th>Absent</th><th>Leave</th><th>Late</th><th>Base Salary</th><th>Deduction</th><th>Late Fine</th><th>Bonus/OT</th><th>Advance</th><th>Tax/EOBI/PF</th><th title="Full base salary minus only Absent deduction">Net (Full Month)</th><th title="Present days × per-day rate — final payable">Net (Present-Based)</th><th></th><th>Share</th></tr></thead>
         <tbody id="salarySlipsTbody"><tr><td colspan="10" style="text-align:center;color:var(--text3);">Select a month and click Generate.</td></tr></tbody>
       </table>
     </div>
@@ -2804,10 +2806,12 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
         <select id="emp-money-type">
           <option value="advance">💵 Advance</option>
           <option value="bonus">🎁 Bonus</option>
+          <option value="weeklybonus">🎁 Weekly Bonus</option>
           <option value="commission">📈 Commission</option>
           <option value="overtime">⏱️ Overtime</option>
         </select>
       </div>
+      <div class="form-group"><label>Date</label><input type="date" id="emp-money-date"></div>
       <div class="form-group"><label>Note</label><input type="text" id="emp-money-note" placeholder="Reason (optional)"></div>
       <div class="form-group" style="align-self:flex-end;"><button type="button" class="btn btn-neon btn-sm" onclick="addMoneyEntry()">➕ Log</button></div>
     </div>
@@ -18494,15 +18498,16 @@ function addMoneyEntry(){
   const type = document.getElementById('emp-money-type').value;
   const note = document.getElementById('emp-money-note').value.trim();
   if(!amt){ toast('Enter amount','warning'); return; }
-  empTempMoney.push({date:new Date().toISOString().slice(0,10), amount:amt, type, note});
-  document.getElementById('emp-money-amt').value=''; document.getElementById('emp-money-note').value='';
+  const mDate = (document.getElementById('emp-money-date')||{}).value || new Date().toISOString().slice(0,10);
+  empTempMoney.push({date:mDate, amount:amt, type, note});
+  document.getElementById('emp-money-amt').value=''; document.getElementById('emp-money-note').value=''; if(document.getElementById('emp-money-date')) document.getElementById('emp-money-date').value='';
   renderEmpMoneyLog();
   toast('Entry logged','success');
 }
 function renderEmpMoneyLog(){
   const el = document.getElementById('emp-money-log');
   if(!el) return;
-  const icons={advance:'💵',bonus:'🎁',commission:'📈',overtime:'⏱️'};
+  const icons={advance:'💵',bonus:'🎁',weeklybonus:'🎁 Weekly',commission:'📈',overtime:'⏱️'};
   el.innerHTML = empTempMoney.slice().reverse().map(m=>`<div>${icons[m.type]||''} ${m.date} — ${m.amount} ${m.note?('('+m.note+')'):''}</div>`).join('') || 'No entries yet';
 }
 async function addEmpDocument(){
@@ -18795,20 +18800,25 @@ function renderAttendanceCalendarGrid(){
   const colors = {present:'#1e7d32',halfday:'#b8860b',late:'#d4a017',leave:'#1565c0',absent:'#b71c1c'};
   const icons = {present:'🟢',halfday:'🌗',late:'⏰',leave:'🏖️',absent:'🔴'};
   const attByDate = {};
-  (emp.attendance||[]).forEach(a=>{ if(a.date) attByDate[a.date]=a.type; });
+  (emp.attendance||[]).forEach(a=>{ if(a.date) attByDate[a.date]=a; });
   let html = '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;">';
   ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>{ html += `<div style="text-align:center;font-weight:700;color:var(--text3);">${d}</div>`; });
   for(let i=0;i<firstDow;i++){ html += '<div></div>'; }
   for(let d=1; d<=daysInMonth; d++){
     const dateStr = `${month}-${String(d).padStart(2,'0')}`;
-    const type = attByDate[dateStr];
+    const ent = attByDate[dateStr]; const type = ent ? attEffType(ent) : undefined;
+    const lmTxt = (ent && type==='late' && ent.lateMin>0) ? ent.lateMin+' min' : '';
     const bg = type ? colors[type] : 'var(--bg3)';
     const icon = type ? (icons[type]||'') : '⚪';
-    html += `<div title="${dateStr}${type?' — '+type:''}" style="background:${bg};border-radius:6px;padding:6px 2px;text-align:center;color:#fff;">
-      <div style="font-weight:700;">${d}</div><div style="font-size:13px;">${icon}</div>
+    html += `<div title="${dateStr}${type?' — '+type:''}${lmTxt?' ('+lmTxt+' late)':''}" style="background:${bg};border-radius:6px;padding:6px 2px;text-align:center;color:#fff;">
+      <div style="font-weight:700;">${d}</div><div style="font-size:12px;">${icon}</div>${lmTxt?`<div style="font-size:10px;font-weight:700;">${lmTxt}</div>`:''}
     </div>`;
   }
   html += '</div>';
+  try{
+    const c = computeEmployeeSalaryForMonth(emp, month), cur = settings.currency||'PKR';
+    html += `<div style="margin-top:10px;font-size:12px;padding:8px;background:var(--bg3);border-radius:6px;">⏰ Late: <b>${c.lateDays}</b> din — total <b>${c.lateMinutes}</b> min${settings.fineEnabled?` &nbsp;|&nbsp; 💸 Fine: <b>${cur} ${fmt(c.fine)}</b>`:''}</div>`;
+  }catch(e){}
   grid.innerHTML = html;
 }
 
@@ -19593,14 +19603,29 @@ function deriveSalaryTotals(s){
   const overtime = parseFloat(s.overtime)||0;
   const advance = parseFloat(s.advance)||0;
   const statutoryDeductions = parseFloat(s.statutoryDeductions)||0;
-  const earnedDays = present + leave + (halfday*0.5);
-  const fullMonthNetSalary = baseSalary - deduction + bonus + overtime - advance - statutoryDeductions;
-  const presentBasedNetSalary = (earnedDays * perDayRate) + bonus + overtime - advance - statutoryDeductions;
+  const fine = parseFloat(s.fine)||0;
+  const late = parseFloat(s.late)||0;
+  const earnedDays = present + late + leave + (halfday*0.5);
+  const fullMonthNetSalary = baseSalary - deduction + bonus + overtime - advance - statutoryDeductions - fine;
+  const presentBasedNetSalary = (earnedDays * perDayRate) + bonus + overtime - advance - statutoryDeductions - fine;
   return {perDayRate, earnedDays, fullMonthNetSalary, presentBasedNetSalary};
 }
 function saveSalarySlips(){
   safeSetItem('sau_salary_slips', JSON.stringify(salarySlips));
 }
+// Late = manual 'late' entry OR an In/Out-scan present entry flagged isLate.
+function attEffType(a){ return (a.type==='late' || (a.isLate && a.type==='present')) ? 'late' : a.type; }
+// Fine for one attendance entry, recalculated fresh from current Fine Settings.
+function slipEntryFine(a){
+  if(!settings.fineEnabled) return 0;
+  if(a.type==='absent') return parseFloat(settings.fineAbsentAmount)||0;
+  if(attEffType(a)==='late'){
+    if(settings.fineLateType==='permin') return a.lateMin ? calcLateFine(a.lateMin) : 0;
+    return parseFloat(settings.fineLateAmount)||0;
+  }
+  return 0;
+}
+function attCellLabel(a, labels){ const t=attEffType(a); return (t==='late' && a.lateMin>0) ? a.lateMin+'m' : (labels[t]||''); }
 function computeEmployeeSalaryForMonth(emp, month){
   const [y,m] = month.split('-').map(Number);
   const daysInMonth = new Date(y, m, 0).getDate();
@@ -19610,11 +19635,16 @@ function computeEmployeeSalaryForMonth(emp, month){
   const leave = records.filter(a=>a.type==='leave').length;
   const halfday = records.filter(a=>a.type==='halfday').length;
   const late = records.filter(a=>a.type==='late').length;
+  const lateRecs = records.filter(a=>attEffType(a)==='late');
+  const lateDays = lateRecs.length;
+  const lateMinutes = lateRecs.reduce((t,a)=>t+(parseFloat(a.lateMin)||0),0);
+  const fine = records.reduce((t,a)=>t+slipEntryFine(a),0);
   const baseSalary = parseFloat(emp.salary)||0;
   const perDayRate = baseSalary/30; // Salary is always calculated on a fixed 30-day basis, even for 31-day months
   const deduction = (absent * perDayRate) + (halfday * perDayRate * 0.5);
   const moneyThisMonth = (emp.money||[]).filter(mo=>mo.date && mo.date.slice(0,7)===month);
-  const bonus = moneyThisMonth.filter(mo=>mo.type==='bonus').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
+  const weeklyBonus = moneyThisMonth.filter(mo=>mo.type==='weeklybonus').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
+  const bonus = moneyThisMonth.filter(mo=>mo.type==='bonus'||mo.type==='weeklybonus').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
   const overtime = moneyThisMonth.filter(mo=>mo.type==='overtime').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
   const advance = moneyThisMonth.filter(mo=>mo.type==='advance').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
   const tax = parseFloat(emp.tax)||0;
@@ -19624,15 +19654,15 @@ function computeEmployeeSalaryForMonth(emp, month){
   // Full-month formula (old): pays the whole base salary minus only the
   // absent/half-day deduction — assumes every non-absent day of the month
   // (including untracked days) was worked.
-  const fullMonthNetSalary = baseSalary - deduction + bonus + overtime - advance - statutoryDeductions;
+  const fullMonthNetSalary = baseSalary - deduction + bonus + overtime - advance - statutoryDeductions - fine;
   // Present-based formula (actual/final payable): pays only for the days
   // actually marked Present (+ Leave, paid same as Present, + half-day at
   // 0.5) — safer when an employee leaves mid-month, since it never pays for
   // days beyond what was actually recorded.
-  const earnedDays = present + leave + (halfday*0.5);
-  const presentBasedNetSalary = (earnedDays * perDayRate) + bonus + overtime - advance - statutoryDeductions;
+  const earnedDays = present + late + leave + (halfday*0.5);
+  const presentBasedNetSalary = (earnedDays * perDayRate) + bonus + overtime - advance - statutoryDeductions - fine;
   const netSalary = presentBasedNetSalary; // <-- this is the amount actually paid / shown as final Net Payable
-  return {present, absent, leave, halfday, late, daysInMonth, baseSalary, perDayRate, deduction, bonus, overtime, advance, tax, eobi, pf, statutoryDeductions, earnedDays, fullMonthNetSalary, presentBasedNetSalary, netSalary};
+  return {present, absent, leave, halfday, late, lateDays, lateMinutes, fine, weeklyBonus, daysInMonth, baseSalary, perDayRate, deduction, bonus, overtime, advance, tax, eobi, pf, statutoryDeductions, earnedDays, fullMonthNetSalary, presentBasedNetSalary, netSalary};
 }
 function generateMonthlySalarySlips(){
   const month = document.getElementById('salary-month').value;
@@ -19669,13 +19699,13 @@ function renderSalarySlipsTable(){
   const tbody = document.getElementById('salarySlipsTbody');
   if(!tbody) return;
   const list = month ? salarySlips.filter(s=>s.month===month) : [];
-  if(!list.length){ tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--text3);">'+(month?'No slips generated for this month yet — click Generate.':'Select a month and click Generate.')+'</td></tr>'; return; }
+  if(!list.length){ tbody.innerHTML = '<tr><td colspan="15" style="text-align:center;color:var(--text3);">'+(month?'No slips generated for this month yet — click Generate.':'Select a month and click Generate.')+'</td></tr>'; return; }
   const cur = settings.currency||'PKR';
   tbody.innerHTML = list.map(s=>{
     const t = deriveSalaryTotals(s);
     return `<tr>
-    <td>${s.empName}</td><td>${s.present}</td><td>${s.absent}</td><td>${s.leave}</td>
-    <td>${cur} ${fmt(s.baseSalary)}</td><td>${cur} ${fmt(s.deduction)}</td><td>${cur} ${fmt((s.bonus||0)+(s.overtime||0))}</td><td>${cur} ${fmt(s.advance)}</td>
+    <td>${s.empName}</td><td>${s.present}</td><td>${s.absent}</td><td>${s.leave}</td><td>${s.lateDays||0} din / ${s.lateMinutes||0} min</td>
+    <td>${cur} ${fmt(s.baseSalary)}</td><td>${cur} ${fmt(s.deduction)}</td><td style="color:#ff5c5c;">${cur} ${fmt(s.fine||0)}</td><td>${cur} ${fmt((s.bonus||0)+(s.overtime||0))}</td><td>${cur} ${fmt(s.advance)}</td>
     <td>${cur} ${fmt(s.statutoryDeductions||0)}</td>
     <td style="color:var(--text3);" title="Full base salary minus only Absent deduction">${cur} ${fmt(t.fullMonthNetSalary)}</td>
     <td style="font-weight:700;color:var(--neon);" title="Present days × per-day rate (final payable)">${cur} ${fmt(t.presentBasedNetSalary)}</td>
@@ -19691,7 +19721,7 @@ function shareSalarySlipWhatsApp(slipId){
   const cur = settings.currency||'PKR';
   const t = deriveSalaryTotals(s);
   const phone = s.phone.replace(/[^0-9]/g,'');
-  const text = `Salary Slip — ${s.empName} (${s.month})\nBase Salary: ${cur} ${fmt(s.baseSalary)}\nDeduction: ${cur} ${fmt(s.deduction)}\nBonus/Overtime: ${cur} ${fmt((s.bonus||0)+(s.overtime||0))}\nAdvance Deducted: ${cur} ${fmt(s.advance)}\nTax/EOBI/PF: ${cur} ${fmt(s.statutoryDeductions||0)}\nNet Payable: ${cur} ${fmt(t.presentBasedNetSalary)}\n\nDownload the full PDF slip from the office. Please note: the PDF file itself isn't attached automatically — download it from the app and attach it in WhatsApp if needed.`;
+  const text = `Salary Slip — ${s.empName} (${s.month})\nBase Salary: ${cur} ${fmt(s.baseSalary)}\nDeduction: ${cur} ${fmt(s.deduction)}\nBonus/Overtime: ${cur} ${fmt((s.bonus||0)+(s.overtime||0))}\nAdvance Deducted: ${cur} ${fmt(s.advance)}\nLate Fine: ${cur} ${fmt(s.fine||0)}\nTax/EOBI/PF: ${cur} ${fmt(s.statutoryDeductions||0)}\nNet Payable: ${cur} ${fmt(t.presentBasedNetSalary)}\n\nDownload the full PDF slip from the office. Please note: the PDF file itself isn't attached automatically — download it from the app and attach it in WhatsApp if needed.`;
   window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
 }
 function shareSalarySlipEmail(slipId){
@@ -19700,7 +19730,7 @@ function shareSalarySlipEmail(slipId){
   const cur = settings.currency||'PKR';
   const t = deriveSalaryTotals(s);
   const subject = `Salary Slip — ${s.empName} (${s.month})`;
-  const body = `Dear ${s.empName},\n\nHere is your salary summary for ${s.month}:\nBase Salary: ${cur} ${fmt(s.baseSalary)}\nDeduction: ${cur} ${fmt(s.deduction)}\nBonus/Overtime: ${cur} ${fmt((s.bonus||0)+(s.overtime||0))}\nAdvance Deducted: ${cur} ${fmt(s.advance)}\nTax/EOBI/PF: ${cur} ${fmt(s.statutoryDeductions||0)}\nNet Payable: ${cur} ${fmt(t.presentBasedNetSalary)}\n\n(Please attach the downloaded PDF slip before sending — email links can't attach files automatically.)\n\nRegards`;
+  const body = `Dear ${s.empName},\n\nHere is your salary summary for ${s.month}:\nBase Salary: ${cur} ${fmt(s.baseSalary)}\nDeduction: ${cur} ${fmt(s.deduction)}\nBonus/Overtime: ${cur} ${fmt((s.bonus||0)+(s.overtime||0))}\nAdvance Deducted: ${cur} ${fmt(s.advance)}\nLate Fine: ${cur} ${fmt(s.fine||0)}\nTax/EOBI/PF: ${cur} ${fmt(s.statutoryDeductions||0)}\nNet Payable: ${cur} ${fmt(t.presentBasedNetSalary)}\n\n(Please attach the downloaded PDF slip before sending — email links can't attach files automatically.)\n\nRegards`;
   window.location.href = `mailto:${s.email||''}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 function buildSalarySlipPage(doc, s, startY, emp){
@@ -19719,8 +19749,8 @@ function buildSalarySlipPage(doc, s, startY, emp){
   y+=4;
   doc.autoTable({
     startY:y,
-    head:[['Present','Absent','Half Day','Leave','Days in Month']],
-    body:[[s.present, s.absent, s.halfday||0, s.leave, s.daysInMonth]],
+    head:[['Present','Absent','Half Day','Leave','Late Days','Late Min','Days in Month']],
+    body:[[s.present, s.absent, s.halfday||0, s.leave, s.lateDays||0, s.lateMinutes||0, s.daysInMonth]],
     styles:{fontSize:9}, headStyles:{fillColor:[20,20,40]}
   });
   y = doc.lastAutoTable.finalY + 8;
@@ -19732,9 +19762,10 @@ function buildSalarySlipPage(doc, s, startY, emp){
       ['Per-Day Rate', cur+' '+fmt(t.perDayRate)],
       ['Earned Days (Present + Leave + Half-Day/2)', ''+fmt(t.earnedDays)],
       ['Earned Salary (Earned Days × Per-Day Rate)', cur+' '+fmt(t.earnedDays*t.perDayRate)],
-      ['Bonus', '+ '+cur+' '+fmt(s.bonus||0)],
+      ['Bonus'+(s.weeklyBonus?' (incl. Weekly Bonus '+fmt(s.weeklyBonus)+')':''), '+ '+cur+' '+fmt(s.bonus||0)],
       ['Overtime', '+ '+cur+' '+fmt(s.overtime||0)],
       ['Advance Deducted', '- '+cur+' '+fmt(s.advance)],
+      ['Late Fine ('+(s.lateDays||0)+' din, '+(s.lateMinutes||0)+' min)', '- '+cur+' '+fmt(s.fine||0)],
       ['Tax Deduction', '- '+cur+' '+fmt(s.tax||0)],
       ['EOBI', '- '+cur+' '+fmt(s.eobi||0)],
       ['Provident Fund', '- '+cur+' '+fmt(s.pf||0)],
@@ -19743,8 +19774,8 @@ function buildSalarySlipPage(doc, s, startY, emp){
     ],
     styles:{fontSize:9}, headStyles:{fillColor:[20,20,40]},
     didParseCell: function(data){
-      if(data.row.index===10){ data.cell.styles.fontStyle='bold'; data.cell.styles.fontSize=11; }
-      if(data.row.index===11){ data.cell.styles.textColor=[150,150,150]; data.cell.styles.fontSize=8; data.cell.styles.fontStyle='italic'; }
+      if(data.row.index===11){ data.cell.styles.fontStyle='bold'; data.cell.styles.fontSize=11; }
+      if(data.row.index===12){ data.cell.styles.textColor=[150,150,150]; data.cell.styles.fontSize=8; data.cell.styles.fontStyle='italic'; }
     }
   });
   y = doc.lastAutoTable.finalY + 20;
@@ -19795,7 +19826,7 @@ function buildAttendanceCalendarBlock(doc, emp, month, startY){
   const colors = {present:[30,125,50],halfday:[184,134,11],late:[212,160,23],leave:[21,101,192],absent:[183,28,28]};
   const labels = {present:'P',halfday:'H',late:'La',leave:'Lv',absent:'A'};
   const attByDate = {};
-  (emp.attendance||[]).forEach(a=>{ if(a.date) attByDate[a.date]=a.type; });
+  (emp.attendance||[]).forEach(a=>{ if(a.date) attByDate[a.date]=a; });
   const dowNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
   doc.setFontSize(7); doc.setFont(undefined,'bold'); doc.setTextColor(120,120,120);
   dowNames.forEach((d,i)=>{ doc.text(d, startX + i*(cellW+gap) + cellW/2, y, {align:'center'}); });
@@ -19805,7 +19836,7 @@ function buildAttendanceCalendarBlock(doc, emp, month, startY){
   let col = firstDow, row = 0;
   for(let d=1; d<=daysInMonth; d++){
     const dateStr = `${month}-${String(d).padStart(2,'0')}`;
-    const type = attByDate[dateStr];
+    const ent = attByDate[dateStr]; const type = ent ? attEffType(ent) : undefined;
     const x = startX + col*(cellW+gap);
     const cy = y + row*(cellH+gap);
     if(type && colors[type]){ doc.setFillColor(...colors[type]); doc.setTextColor(255,255,255); }
@@ -19813,7 +19844,7 @@ function buildAttendanceCalendarBlock(doc, emp, month, startY){
     doc.rect(x, cy, cellW, cellH, 'F');
     doc.setFont(undefined,'normal'); doc.setFontSize(dayFontSize);
     doc.text(String(d), x+0.9, cy+dayFontSize*0.42+0.4);
-    if(type) doc.text(labels[type]||'', x+cellW-6.5, cy+dayFontSize*0.42+0.4);
+    if(type) doc.text(attCellLabel(ent,labels), x+cellW-0.9, cy+dayFontSize*0.42+0.4, {align:'right'});
     col++;
     if(col>6){ col=0; row++; }
   }
@@ -19832,6 +19863,105 @@ function buildAttendanceCalendarBlock(doc, emp, month, startY){
   doc.setTextColor(0,0,0);
   y += 5;
   return y;
+}
+
+// ---- ALL ACTIVE WORKERS: compact slips, many per A4 page (print, cut, hand out) ----
+function printAllActiveSlipsA4(){
+  const month = document.getElementById('salary-month')?.value;
+  if(!month){ toast('Select a month first','warning'); return; }
+  const list = employees.filter(e=>e.status!=='terminated' && e.status!=='resigned');
+  if(!list.length){ toast('No active employees','warning'); return; }
+  const basis = document.getElementById('salary-basis')?.value || 'full';
+  const cur = settings.currency||'PKR';
+  const doc = new jspdf.jsPDF({unit:'mm', format:'a4'});
+  const M=6, hdrH=9, gapX=3, W=210, H=297;
+  const rows = Math.min(5, Math.max(2, Math.ceil(list.length/2)));
+  const perPage = rows*2;
+  const cw = (W-2*M-gapX)/2, ch = (H-2*M-hdrH)/rows;
+  const money = n => Math.round(n||0).toLocaleString('en-PK');
+  const colors = {present:[30,125,50],halfday:[184,134,11],late:[212,160,23],leave:[21,101,192],absent:[183,28,28]};
+  const labels = {present:'P',halfday:'H',late:'La',leave:'Lv',absent:'A'};
+  const [yy,mm] = month.split('-').map(Number);
+  const dim = new Date(yy,mm,0).getDate(), firstDow = new Date(yy,mm-1,1).getDay();
+  list.forEach((emp,i)=>{
+    const pi = i % perPage;
+    if(i>0 && pi===0) doc.addPage();
+    if(pi===0){
+      doc.setFont(undefined,'bold'); doc.setFontSize(10); doc.setTextColor(0,0,0);
+      doc.text((settings.companyName||'SAU CORPORATION')+' — Salary Slips', M, M+4);
+      doc.setFont(undefined,'normal'); doc.setFontSize(8);
+      doc.text(month, W-M, M+4, {align:'right'});
+    }
+    const x = M + (pi%2)*(cw+gapX), y = M + hdrH + Math.floor(pi/2)*ch;
+    const c = computeEmployeeSalaryForMonth(emp, month);
+    const t = deriveSalaryTotals(c);
+    const pd = t.perDayRate;
+    // cut-line box
+    doc.setDrawColor(130); doc.setLineWidth(0.2); doc.setLineDashPattern([1.5,1.5],0);
+    doc.rect(x, y, cw, ch); doc.setLineDashPattern([],0);
+    // title + stats
+    doc.setTextColor(0,0,0); doc.setFont(undefined,'bold'); doc.setFontSize(9);
+    doc.text(String(emp.name||'').slice(0,26), x+2, y+5);
+    doc.setFont(undefined,'normal'); doc.setFontSize(6.5);
+    doc.text((emp.designation||'')+'  |  '+month, x+cw-2, y+5, {align:'right'});
+    doc.setFontSize(6.5);
+    doc.text(`P:${c.present+c.late}  A:${c.absent}  Half:${c.halfday}  Leave:${c.leave}  Late:${c.lateDays} din (${c.lateMinutes} min)`, x+2, y+9);
+    // left: money lines
+    const L = [];
+    if(basis==='present'){
+      L.push([`Earned ${t.earnedDays} din x ${money(pd)}`, money(t.earnedDays*pd), 0]);
+    } else {
+      L.push(['Base Salary', money(c.baseSalary), 0]);
+      L.push([`Absent (${c.absent} din)`, '- '+money(c.absent*pd), 1]);
+      L.push([`Half Day (${c.halfday})`, '- '+money(c.halfday*pd*0.5), 1]);
+    }
+    L.push([`Late Fine (${c.lateDays} din)`, '- '+money(c.fine), 1]);
+    if(c.weeklyBonus>0) L.push(['Weekly Bonus', '+ '+money(c.weeklyBonus), 2]);
+    const otherB = (c.bonus - c.weeklyBonus) + c.overtime;
+    if(otherB>0) L.push(['Bonus / Overtime', '+ '+money(otherB), 2]);
+    if(c.advance>0) L.push(['Advance', '- '+money(c.advance), 1]);
+    if(c.statutoryDeductions>0) L.push(['Tax/EOBI/PF', '- '+money(c.statutoryDeductions), 1]);
+    const net = basis==='present' ? t.presentBasedNetSalary : t.fullMonthNetSalary;
+    const leftW = 50;
+    let ly = y+14;
+    doc.setFontSize(7);
+    L.forEach(r=>{
+      doc.setTextColor(...(r[2]===1?[170,30,30]:r[2]===2?[30,120,50]:[0,0,0]));
+      doc.text(r[0], x+2, ly); doc.text(r[1], x+leftW, ly, {align:'right'});
+      ly += 3.7;
+    });
+    doc.setTextColor(0,0,0); doc.setDrawColor(0); doc.setLineWidth(0.3);
+    doc.line(x+2, ly-1.5, x+leftW, ly-1.5); ly += 1.6;
+    doc.setFont(undefined,'bold'); doc.setFontSize(9);
+    doc.text('NET', x+2, ly); doc.text(cur+' '+money(net), x+leftW, ly, {align:'right'});
+    doc.setFont(undefined,'normal'); doc.setFontSize(6.5);
+    doc.text('Received: ______________', x+2, y+ch-2.5);
+    // right: mini calendar with late minutes
+    const calW = 44, cellW = calW/7, calX = x+cw-calW-2;
+    const rowsN = Math.ceil((dim+firstDow)/7);
+    const cellH = Math.min(4.8, (ch-22)/rowsN);
+    doc.setFontSize(5); doc.setTextColor(110);
+    ['S','M','T','W','T','F','S'].forEach((d,k)=>doc.text(d, calX+k*cellW+cellW/2, y+12.5, {align:'center'}));
+    const att = {}; (emp.attendance||[]).forEach(a=>{ if(a.date) att[a.date]=a; });
+    let col = firstDow, row = 0;
+    for(let d=1; d<=dim; d++){
+      const ent = att[`${month}-${String(d).padStart(2,'0')}`];
+      const ty = ent ? attEffType(ent) : null;
+      const cx = calX+col*cellW, cy = y+13.5+row*cellH;
+      if(ty && colors[ty]){ doc.setFillColor(...colors[ty]); doc.setTextColor(255); } else { doc.setFillColor(232,232,232); doc.setTextColor(90); }
+      doc.rect(cx, cy, cellW-0.4, cellH-0.4, 'F');
+      doc.setFontSize(4.6); doc.text(String(d), cx+0.5, cy+cellH*0.62);
+      if(ty) doc.text(attCellLabel(ent,labels), cx+cellW-0.8, cy+cellH*0.62, {align:'right'});
+      col++; if(col>6){ col=0; row++; }
+    }
+    doc.setTextColor(0,0,0);
+    doc.setFontSize(5); doc.setTextColor(100);
+    doc.text('P=Present A=Absent H=Half Lv=Leave La/Xm=Late minutes', calX, y+ch-2.5);
+    doc.setTextColor(0,0,0);
+  });
+  doc.save(`Salary_Slips_Compact_${month}.pdf`);
+  logAudit('download','Salary Slips',`Compact A4 slips (active workers) for ${month} (${list.length})`, undefined, undefined);
+  toast('Compact slips PDF ready ('+list.length+' workers)','success');
 }
 function downloadSalarySlipPDF(slipId){
   const s = salarySlips.find(x=>x.id===slipId);
@@ -19933,10 +20063,11 @@ function buildQuickSalarySlipPage(doc, s, startY, emp){
       ['Salary (Days × Rate)', cur+' '+fmt(earnedSalary)],
       ['Bonus', '+ '+cur+' '+fmt((s.bonus||0)+(s.overtime||0))],
       ['Advance Deducted', '- '+cur+' '+fmt(s.advance||0)],
+      ['Late Fine', '- '+cur+' '+fmt(s.fine||0)],
       ['Net Payable', cur+' '+fmt(t.presentBasedNetSalary)]
     ],
     styles:{fontSize:10}, headStyles:{fillColor:[20,20,40]},
-    didParseCell: function(data){ if(data.row.index===5){ data.cell.styles.fontStyle='bold'; data.cell.styles.fontSize=12; } }
+    didParseCell: function(data){ if(data.row.index===6){ data.cell.styles.fontStyle='bold'; data.cell.styles.fontSize=12; } }
   });
   y = doc.lastAutoTable.finalY + 20;
   doc.setFontSize(9);
