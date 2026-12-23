@@ -875,6 +875,7 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
       <div class="flex-gap">
         <button class="btn btn-neon btn-sm" onclick="openLedgerSettings()" title="Parties ko combine / uncombine karein">⚙️ Ledger Settings</button>
         <button class="btn btn-green btn-sm" onclick="openNewLedgerEntry()">➕ Add Entry</button>
+        <button class="btn btn-sm" onclick="ledRepairOldEntries()">🔧 Purani Entries Theek Karein</button>
         <button class="btn btn-purple btn-sm" onclick="exportLedgerPDF()">📄 PDF</button>
       </div>
     </div>
@@ -22640,6 +22641,31 @@ function _ledTaxInfo(l){
   Object.keys(by).forEach(t=>{ base+=by[t]*k; if(+t) rates[t+'%']=by[t]*k*t/100; });
   return {base,rates};
 }
+function _ledOldFixList(){
+  const out=[];
+  ledgerData.forEach(e=>{
+    if(e.type!=='payment'||!e.allocations||!e.allocations.length||!(e.deduction>0.5)) return;
+    if(e.allocations.some(a=>a.deduction!==undefined)) return;
+    const info=e.allocations.map(a=>{ let t=0,b=0; const sc=lgScopeParties(e.partyName), units=new Set();
+      ledgerData.filter(l=>l.type==='bill'&&sc.includes(l.partyName)&&String(l.invNo||'').trim()===String(a.invNo).trim()).forEach(l=>{ t+=l.amount||0; b+=_ledTaxInfo(l).base; const u=lgCleanUnit(l.unitName); if(u) units.add(u); });
+      return {t,b,unit:[...units].join(', '),room:Math.max(0,t-(a.amount||0)-(((e.gstHoldDetails||[]).find(x=>String(x.invNo)===String(a.invNo))||{}).amount||0))}; });
+    const room=info.reduce((x,i)=>x+i.room,0);
+    if(room>0.5) out.push({e,info,room});
+  });
+  return out;
+}
+function ledRepairOldEntries(){
+  const list=_ledOldFixList();
+  if(!list.length){ toast('Koi purani split entry theek karne wali nahi','success'); return; }
+  if(!confirm(`${list.length} purani split entries mein deduction bill-wise likhi jayegi. Cheque amount aur total deduction nahi badlenge. Pehle JSON Backup le liya hai?`)) return;
+  list.forEach(({e,info,room})=>{
+    const before=JSON.parse(JSON.stringify(e)), d=Math.min(e.deduction,room);
+    e.allocations.forEach((a,k)=>{ const i=info[k]; a.deduction=+(d*i.room/room).toFixed(2); a.dn=0; a.billAmount=i.t; a.gst=+(i.t-i.b).toFixed(2); a.unit=i.unit;
+      a.gstHold=((e.gstHoldDetails||[]).find(x=>String(x.invNo)===String(a.invNo))||{}).amount||0; });
+    logAudit('edit','Ledger','Bill-wise deduction repair',before,e);
+  });
+  saveData(); renderLedger(); toast(`${list.length} entries theek ho gayin`,'success');
+}
 function _ledBillInfo(party,no){
   const sc=lgScopeParties(party), eid=document.getElementById('led-edit-idx').value;
   const bills=ledgerData.filter(l=>l.type==='bill'&&sc.includes(l.partyName)&&String(l.invNo||'').trim()===no);
@@ -22736,6 +22762,16 @@ function _ledBillLines(e){
 }
 document.addEventListener('input',e=>{ if(e.target.id==='led-amount'){ window._ledAmtAuto=false; window._ledRows={}; } },true);
 document.addEventListener('change',e=>{ if(e.target.id==='led-gst-on'){ window._ledHoldTouched=true; window._ledRows={}; renderInvoiceAllocation(); } });
+// The slice of the cheque that is actually available to settle bills: the total
+// received minus any freight charges bundled into it. Everything that splits a
+// payment across invoices works off this figure, not the raw cheque amount.
+function getLedBillApplicableAmount(){
+  const amount = parseFloat(document.getElementById('led-amount').value)||0;
+  const type = document.getElementById('led-type') ? document.getElementById('led-type').value : '';
+  if(type!=='payment') return amount;
+  const freight = parseFloat(document.getElementById('led-freight')?document.getElementById('led-freight').value:0)||0;
+  return amount - freight;
+}
 function updateAllocTotal(){
   const total = getLedBillApplicableAmount();
   const freight = parseFloat(document.getElementById('led-freight')?document.getElementById('led-freight').value:0)||0;
@@ -22746,11 +22782,6 @@ function updateAllocTotal(){
   const frNote = freight>0.5 ? ` <span style="color:var(--neon2);">(freight ${fmt(freight)} alag nikal kar)</span>` : '';
   if(Math.abs(diff)<0.5){ totalEl.innerHTML = `<span style="color:#1fbf75;">✅ Allocated ${fmt(sum)} of ${fmt(total)}</span>${frNote}`; }
   else { totalEl.innerHTML = `<span style="color:#f5a623;">⚠️ Allocated ${fmt(sum)} of ${fmt(total)} — ${fmt(Math.abs(diff))} ${diff>0?'unallocated':'over-allocated'}</span>${frNote}`; }
-}
-function getInvoiceAllocations(){
-  const rows = document.querySelectorAll('#led-alloc-rows input[data-inv]');
-  if(!rows.length) return [];
-  return Array.from(rows).map(inp=>({invNo:inp.getAttribute('data-invno'), amount:parseFloat(inp.value)||0}));
 }
 // Holds the base64 attachment for the entry currently being added/edited.
 // Cleared on modal open/close so a stale attachment from a previous entry never leaks in.
