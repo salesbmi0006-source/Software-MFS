@@ -10895,7 +10895,7 @@ function renderLedger(){
     // first — otherwise an invoice would look over-paid by exactly the freight amount.
     const net = (l.amount||0) + (l.deduction||0) - (l.freight||0);
     if(l.allocations && l.allocations.length){
-      l.allocations.forEach(a=>{ paidAmountMap[a.invNo] = (paidAmountMap[a.invNo]||0) + (a.amount||0); _addPayRef(String(a.invNo).trim(), l, a.amount||0, 0); });
+      l.allocations.forEach(a=>{ paidAmountMap[a.invNo] = (paidAmountMap[a.invNo]||0) + (a.amount||0)+(a.deduction||0)+(a.dn||0); _addPayRef(String(a.invNo).trim(), l, a.amount||0, (a.deduction||0)+(a.dn||0)); });
     } else if(invoicesOfL.length>1){
       const totalDue = invoicesOfL.reduce((s,no)=> s+(billAmountByInv[no]||0), 0);
       if(totalDue>0){
@@ -11020,6 +11020,7 @@ function renderLedger(){
     if(e.type==='payment' && e.gstHold>0.5){
       descCell += `<div style="font-size:10px;color:#e67e22;">🟠 GST Hold: ${fmt(e.gstHold)} — ${(e.gstHoldDetails||[]).map(d=>'Bill #'+d.invNo+(e.gstHoldDetails.length>1?' ('+fmt(d.amount)+')':'')).join(', ')} <span style="color:var(--text3);">(party ne GST nahi di)</span></div>`;
     }
+    if(e.type==='payment') _ledBillLines(e).forEach(t=>{ descCell+=`<div style="font-size:10px;">📄 ${_lgEsc(t)}</div>`; });
     // Bills carry their DC's freight purely as information — it is never part of
     // the bill amount, it just flags "is DC par freight bhi hai".
     if(isDebit && e.dcFreight>0.5){
@@ -11471,7 +11472,7 @@ function saveLedgerEntry(){
   }
   const invoicesList = inv ? inv.split(',').map(s=>s.trim()).filter(Boolean) : [];
   let allocations = [];
-  if(invoicesList.length>=2){
+  if(type==='payment' && invoicesList.length){
     allocations = getInvoiceAllocations();
     const sum = allocations.reduce((a,b)=>a+b.amount,0);
     const applicable = amount - freight;
@@ -11585,7 +11586,7 @@ function getInvoicePaidAmount(partyName, invNo){
     if(!invoicesOfL.includes(invNo)) return;
     if(l.allocations && l.allocations.length){
       const a = l.allocations.find(x=>x.invNo===invNo);
-      if(a) paid += a.amount||0;
+      if(a) paid += (a.amount||0)+(a.deduction||0)+(a.dn||0);
     } else {
       // Freight bundled into the cheque settles no bill, so it comes off first.
       const net = (l.amount||0)+(l.deduction||0)-(l.freight||0);
@@ -12619,7 +12620,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
     const invoicesOfL = (l.invNo||'').split(',').map(s=>s.trim()).filter(Boolean);
     if(!invoicesOfL.length) return;
     if(l.allocations && l.allocations.length){
-      l.allocations.forEach(a=>{ paidAmountMap[a.invNo]=(paidAmountMap[a.invNo]||0)+(a.amount||0); });
+      l.allocations.forEach(a=>{ paidAmountMap[a.invNo]=(paidAmountMap[a.invNo]||0)+(a.amount||0)+(a.deduction||0)+(a.dn||0); });
     } else {
       // Freight inside the cheque never settled a bill, so strip it before sharing out.
       const net=(l.amount||0)+(l.deduction||0)-(l.freight||0), share=net/invoicesOfL.length;
@@ -12657,6 +12658,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
       if(frt>0.5) desc += (desc?' | ':'')+'Freight in cheque: '+fmt(frt)+(e.freightNote?' ('+e.freightNote+')':'');
     }
     if(e.type==='payment' && e.debitNoteAmt>0.5) desc += (desc?' | ':'')+'Debit Note adjusted: '+fmt(e.debitNoteAmt);
+    if(e.type==='payment' && _ledBillLines(e).length) desc += (desc?' | ':'')+_ledBillLines(e).join(' | ');
     if(e.type==='payment' && e.gstHold>0.5) desc += (desc?' | ':'')+'GST Hold: '+fmt(e.gstHold)+' (Bill '+(e.gstHoldDetails||[]).map(d=>'#'+d.invNo).join(', ')+') - party ne GST nahi di';
     if(isDebit && e.dcFreight>0.5) desc += (desc?' | ':'')+'DC Freight: '+fmt(e.dcFreight)+' (not in bill)';
     desc += lgPdfTags(e, sel);
@@ -22192,7 +22194,7 @@ let _dedManuallyEdited = false;
 function markDedTouched(){ _dedManuallyEdited = true; }
 function ledDnChanged(){
   const inv=(document.getElementById('led-inv').value||'').split(',').map(x=>x.trim()).filter(Boolean);
-  try{ autoFillDeduction(inv); }catch(e){}
+  try{ renderInvoiceAllocation(); }catch(e){}
   updateLedFreightSummary();
 }
 // Single-invoice case: cheque/cash amount + deduction should together cover the
@@ -22331,6 +22333,7 @@ function getInvoiceGstHold(partyName, invNo){
   return h;
 }
 function ledGstReset(){
+  window._ledRows={}; window._ledAmtAuto=false; window._ledHoldTouched=false; window._ledAutoNar=null; const _rt=document.getElementById('led-rate'); if(_rt) _rt.value='auto';
   _gstTouched=false; window._ledGstDetails=null;
   const on=document.getElementById('led-gst-on'); if(on) on.checked=false;
   const a=document.getElementById('led-gst-amt'); if(a) a.value='';
@@ -22355,6 +22358,7 @@ function ledSyncGstHold(fromCheck){
   const f=document.getElementById('led-gst-fields');
   f.style.display = (on.checked && type==='payment') ? '' : 'none';
   if(!on.checked || type!=='payment') return;
+  if(document.querySelector('#led-alloc-rows tr[data-row]')){ f.style.display='none'; return; }
   if(fromCheck===true) _gstTouched=false;
   const invs=document.getElementById('led-inv').value.split(',').map(s=>s.trim()).filter(Boolean);
   const sel=document.getElementById('led-gst-inv'); const prev=sel.value;
@@ -22381,8 +22385,7 @@ function _ledBillsForAI(party){
   ledgerData.filter(l=>l.type==='bill' && scope.includes(l.partyName) && l.invNo).forEach(l=>{
     const k=String(l.invNo).trim(); const m=map[k]||(map[k]={invNo:k,total:0,base:0});
     m.total += l.amount||0;
-    const b=(l.items||[]).reduce((a,it)=>a+(parseFloat(it.qty)||0)*(parseFloat(it.rate)||0),0);
-    m.base += b>0 ? b : (l.amount||0)/1.18;
+    m.base += _ledTaxInfo(l).base;
   });
   return Object.values(map).filter(m=>getInvoicePaidAmount(party,m.invNo)<0.5 && getInvoiceGstHold(party,m.invNo)<0.5 && m.total>0.5);
 }
@@ -22624,44 +22627,115 @@ function renderQuickInvoiceMatches(){
     ${hits.map(l=>`<div style="margin-top:6px;font-size:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><span>${_lgEsc(l.partyName)} — Inv #${_lgEsc(l.invNo)}${l.dcNo?' | DC '+_lgEsc(l.dcNo):''}${l.poNo?' | PO '+_lgEsc(l.poNo):''} | ${fmtDate(l.date)} | <strong>${fmt(l.amount)}</strong></span>
     <button class="btn btn-neon btn-xs" onclick="jumpToPartyLedger('${String(l.partyName).replace(/'/g,"\\'")}')">📒 Ledger mein kholein</button></div>`).join('')}</div>`;
 }
+// ===== v125: bill-wise auto split (unit, deduction, GST hold) =====
+window._ledRows={};
+function _ledTaxInfo(l){
+  const recs=(db||[]).filter(r=>r.partyName===l.partyName&&!r.cancelled&&String(r.invNo||'').trim()===String(l.invNo||'').trim()&&(!l.dcNo||r.dcNo===l.dcNo));
+  let items=recs.flatMap(r=>r.items||[]); if(!items.length) items=l.items||[];
+  const by={}; let sum=0;
+  items.forEach(i=>{ const b=(parseFloat(i.qty)||0)*(parseFloat(i.rate)||0), t=parseFloat(i.tax)||0; if(b>0){ by[t]=(by[t]||0)+b; sum+=b*(1+t/100); } });
+  const amt=l.amount||0;
+  if(!sum) return {base:amt/1.18,rates:{'18% andaza':amt-amt/1.18}};
+  const k=amt/sum, rates={}; let base=0;
+  Object.keys(by).forEach(t=>{ base+=by[t]*k; if(+t) rates[t+'%']=by[t]*k*t/100; });
+  return {base,rates};
+}
+function _ledBillInfo(party,no){
+  const sc=lgScopeParties(party), eid=document.getElementById('led-edit-idx').value;
+  const bills=ledgerData.filter(l=>l.type==='bill'&&sc.includes(l.partyName)&&String(l.invNo||'').trim()===no);
+  let total=0, base=0; const units=new Set(), rates={};
+  bills.forEach(l=>{
+    total+=l.amount||0;
+    const tx=_ledTaxInfo(l); base+=tx.base;
+    Object.entries(tx.rates).forEach(([k,v])=>{ rates[k]=(rates[k]||0)+v; });
+    let u=lgCleanUnit(l.unitName);
+    if(!u){ const r=(db||[]).find(r=>r.partyName===l.partyName&&(l.dcNo?r.dcNo===l.dcNo:String(r.invNo||'').trim()===no)&&lgCleanUnit(r.unitName)); if(r) u=lgCleanUnit(r.unitName); }
+    if(u) units.add(u);
+  });
+  const all=ledgerData; let paid=0, held=0;
+  try{ ledgerData=all.filter(l=>l.id!==eid); paid=getInvoicePaidAmount(party,no); held=getInvoiceGstHold(party,no); } finally{ ledgerData=all; }
+  return {no,total,base,rates,gst:Math.max(0,total-base),unit:[...units].join(', '),paid,held,due:Math.max(0,total-paid)};
+}
+function _ledCalc(b,rate,hold){
+  const fresh=b.paid<0.5&&b.held<0.5;
+  const h=hold&&fresh?Math.min(b.gst,b.due):0;
+  const d=fresh?Math.min(b.base*rate,b.due-h):0;
+  return {ded:+d.toFixed(2),hold:+h.toFixed(2),net:+(b.due-d-h).toFixed(2)};
+}
 function renderInvoiceAllocation(preset){
-  const invRaw = document.getElementById('led-inv').value;
-  const invoices = invRaw.split(',').map(s=>s.trim()).filter(Boolean);
-  const wrap = document.getElementById('led-alloc-wrap');
-  const rowsEl = document.getElementById('led-alloc-rows');
-  const totalEl = document.getElementById('led-alloc-total');
-  // Freight first — the deduction suggestion below depends on it.
-  autoFillLedgerFreight(invoices);
-  if(invoices.length < 2){ wrap.style.display='none'; autoFillDeduction(invoices); updateLedFreightSummary(); return; }
-  const hintEl = document.getElementById('led-deduction-hint');
-  if(hintEl) hintEl.textContent='';
-  updateLedFreightSummary();
+  const val=id=>parseFloat((document.getElementById(id)||{}).value)||0;
+  const invs=[...new Set(document.getElementById('led-inv').value.split(',').map(s=>s.trim()).filter(Boolean))];
+  const wrap=document.getElementById('led-alloc-wrap'), rows=document.getElementById('led-alloc-rows');
+  const party=document.getElementById('led-party').value;
+  autoFillLedgerFreight(invs);
+  if(document.getElementById('led-type').value!=='payment'||!party||!invs.length){ wrap.style.display='none'; rows.innerHTML=''; updateLedFreightSummary(); return; }
+  const info=invs.map(n=>_ledBillInfo(party,n));
+  const on=document.getElementById('led-gst-on'), amtEl=document.getElementById('led-amount');
+  if(preset!==undefined){ // edit: saved figures hi rakho
+    const tot=info.reduce((a,b)=>a+b.total,0)||1, gd=window._ledGstDetails||[];
+    info.forEach(b=>{
+      const w=info.length===1?1:b.total/tot, a=preset.find(x=>x.invNo===b.no)||{};
+      window._ledRows[b.no]={ded:a.deduction!==undefined?a.deduction:+(val('led-deduction')*w).toFixed(2),
+        hold:(gd.find(x=>String(x.invNo)===b.no)||{}).amount||0,
+        net:a.amount!==undefined?a.amount:+((val('led-amount')-val('led-freight'))*w).toFixed(2)};
+    });
+  }
+  const target=amtEl.value&&!window._ledAmtAuto?val('led-amount')-val('led-freight'):0;
+  const sel=(document.getElementById('led-rate')||{}).value||'auto';
+  let rate=sel==='auto'?0:+sel, hold=on.checked, matched=false;
+  if(target&&!window._ledHoldTouched) hold=false;
+  if(target){
+    const rates=sel==='auto'?[0.055,0.0025,0]:[rate];
+    const holds=window._ledHoldTouched?[on.checked]:[false,true];
+    for(const h of holds){ for(const r of rates){
+      if(Math.abs(info.reduce((a,b)=>a+_ledCalc(b,r,h).net,0)-target)<=2){ rate=r; hold=h; matched=true; break; }
+    } if(matched) break; }
+    if(!window._ledHoldTouched) on.checked=hold;
+  }
+  let left=target;
+  const data=info.map(b=>{
+    const m=window._ledRows[b.no]; if(m){ left-=m.net; return {...b,...m}; }
+    const c=_ledCalc(b,rate,hold);
+    if(target&&!matched){ c.net=+Math.max(0,Math.min(c.net,left)).toFixed(2); left-=c.net; }
+    return {...b,...c};
+  });
+  const cell=(b,k,extra)=>`<td><input type="number" value="${b[k]}" ${extra||''} onchange="ledRowEdit('${b.no.replace(/['"\\]/g,'')}','${k}',this.value)" style="width:100px;"></td>`;
   wrap.style.display='';
-  const total = getLedBillApplicableAmount();
-  const existing = {};
-  rowsEl.querySelectorAll('input[data-inv]').forEach(inp=>{ existing[inp.getAttribute('data-inv')] = inp.value; });
-  const presetMap = {}; (preset||[]).forEach(a=>{ presetMap[a.invNo]=a.amount; });
-  const even = invoices.length ? (total/invoices.length) : 0;
-  rowsEl.innerHTML = invoices.map(no=>{
-    const key=_allocKey(no);
-    const val = presetMap.hasOwnProperty(no) ? presetMap[no] : (existing[key]!==undefined ? existing[key] : (even?even.toFixed(2):''));
-    return `<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-      <span style="min-width:80px;font-size:12px;">Inv #${no}</span>
-      <input type="number" data-inv="${key}" data-invno="${no.replace(/"/g,'&quot;')}" value="${val}" oninput="updateAllocTotal()" style="flex:1;">
-    </div>`;
-  }).join('');
-  updateAllocTotal();
+  rows.innerHTML=`<label style="font-size:12px;">Deduction rate <select id="led-rate" onchange="window._ledRows={};renderInvoiceAllocation()">${[['auto','Auto detect'],['0.055','5.5%'],['0.0025','0.25%'],['0','Koi nahi']].map(o=>`<option value="${o[0]}" ${o[0]===sel?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+  <div style="overflow-x:auto;"><table style="width:100%;font-size:12px;"><thead><tr><th>Bill</th><th>Unit</th><th>Bill Amount</th><th>GST</th><th>Baqi</th><th>Deduction</th><th>🟠 GST Hold</th><th>Received</th></tr></thead><tbody>${data.map(b=>`<tr data-row data-no="${_lgEsc(b.no)}" data-unit="${_lgEsc(b.unit)}" data-total="${b.total}" data-gst="${b.gst.toFixed(2)}"><td>#${_lgEsc(b.no)}${b.total?'':' ⚠️ bill nahi mila'}</td><td>${_lgEsc(b.unit||'—')}</td><td>${fmt(b.total)}</td><td>${fmt(b.gst)}<div style="font-size:10px;color:var(--text3);">${Object.entries(b.rates).map(([k,v])=>k+': '+fmt(v)).join('<br>')}</div></td><td>${fmt(b.due)}</td>${cell(b,'ded')}${cell(b,'hold')}${cell(b,'net',`data-inv="${_allocKey(b.no)}" data-invno="${_lgEsc(b.no)}"`)}</tr>`).join('')}</tbody></table></div>`;
+  const sum=k=>data.reduce((a,b)=>a+(+b[k]||0),0);
+  document.getElementById('led-deduction').value=sum('ded').toFixed(2);
+  const th=sum('hold'); on.checked=th>0.5||(on.checked&&!!window._ledHoldTouched);
+  document.getElementById('led-gst-amt').value=th>0.5?th.toFixed(2):'';
+  window._ledGstDetails=th>0.5?data.filter(b=>b.hold>0).map(b=>({invNo:b.no,amount:+b.hold})):null;
+  if(!amtEl.value||window._ledAmtAuto){ amtEl.value=(sum('net')+val('led-freight')).toFixed(2); window._ledAmtAuto=true; }
+  const units=[...new Set(data.map(b=>b.unit))], us=document.getElementById('led-unit');
+  if(us){ const u=units.length===1?units[0]:''; if(u&&![...us.options].some(o=>o.value===u)) us.add(new Option(u,u)); us.value=u; }
+  const nar=document.getElementById('led-narration');
+  if(!nar.value||nar.value===window._ledAutoNar){
+    nar.value=window._ledAutoNar=data.map(b=>`Bill #${b.no}${b.unit?' ('+b.unit+')':''}: rcvd ${fmt(+b.net)}${b.hold>0?', GST hold '+fmt(+b.hold):''}`).join(' | ');
+  }
+  updateAllocTotal(); updateLedFreightSummary();
 }
-// The slice of the cheque that is actually available to settle bills: the total
-// received minus any freight charges bundled into it. Everything that splits a
-// payment across invoices works off this figure, not the raw cheque amount.
-function getLedBillApplicableAmount(){
-  const amount = parseFloat(document.getElementById('led-amount').value)||0;
-  const type = document.getElementById('led-type') ? document.getElementById('led-type').value : '';
-  if(type!=='payment') return amount;
-  const freight = parseFloat(document.getElementById('led-freight')?document.getElementById('led-freight').value:0)||0;
-  return amount - freight;
+function ledRowEdit(no,k,v){
+  const tr=[...document.querySelectorAll('#led-alloc-rows tr[data-row]')].find(t=>t.dataset.no.replace(/['"\\]/g,'')===no); if(!tr) return;
+  const i=tr.querySelectorAll('input'), m={ded:+i[0].value||0,hold:+i[1].value||0,net:+i[2].value||0};
+  if(k!=='net'){ const b=_ledBillInfo(document.getElementById('led-party').value,tr.dataset.no); m.net=+Math.max(0,b.due-m.ded-m.hold).toFixed(2); }
+  window._ledRows[tr.dataset.no]=m; renderInvoiceAllocation();
 }
+function getInvoiceAllocations(){
+  const dn=parseFloat(document.getElementById('led-debitnote').value)||0;
+  const trs=[...document.querySelectorAll('#led-alloc-rows tr[data-row]')];
+  const tot=trs.reduce((a,t)=>a+(+t.dataset.total),0);
+  return trs.map(t=>{ const i=t.querySelectorAll('input');
+    return {invNo:t.dataset.no,unit:t.dataset.unit,billAmount:+t.dataset.total,gst:+t.dataset.gst,deduction:+i[0].value||0,gstHold:+i[1].value||0,amount:+i[2].value||0,dn:+(dn*(tot?+t.dataset.total/tot:1/trs.length)).toFixed(2)};
+  });
+}
+function _ledBillLines(e){
+  return (e.allocations||[]).filter(a=>a.billAmount!==undefined).map(a=>`Bill #${a.invNo}${a.unit?' ('+a.unit+')':''}: Bill ${fmt(a.billAmount)}, GST ${fmt(a.gst)}, Rcvd ${fmt(a.amount)}, Ded ${fmt(a.deduction+(a.dn||0))}${a.gstHold>0?', GST HOLD '+fmt(a.gstHold):''}`);
+}
+document.addEventListener('input',e=>{ if(e.target.id==='led-amount'){ window._ledAmtAuto=false; window._ledRows={}; } },true);
+document.addEventListener('change',e=>{ if(e.target.id==='led-gst-on'){ window._ledHoldTouched=true; window._ledRows={}; renderInvoiceAllocation(); } });
 function updateAllocTotal(){
   const total = getLedBillApplicableAmount();
   const freight = parseFloat(document.getElementById('led-freight')?document.getElementById('led-freight').value:0)||0;
@@ -23931,7 +24005,7 @@ function lgUnitsCombinedPDF(){
     const invs = (l.invNo||'').split(',').map(x=>x.trim()).filter(Boolean);
     if(!invs.length) return;
     if(l.allocations && l.allocations.length){
-      l.allocations.forEach(x=>{ paidAmountMap[x.invNo]=(paidAmountMap[x.invNo]||0)+(x.amount||0); });
+      l.allocations.forEach(x=>{ paidAmountMap[x.invNo]=(paidAmountMap[x.invNo]||0)+(x.amount||0)+(x.deduction||0)+(x.dn||0); });
     } else {
       const net=(l.amount||0)+(l.deduction||0)-(l.freight||0), share=net/invs.length;
       invs.forEach(no=>{ paidAmountMap[no]=(paidAmountMap[no]||0)+share; });
