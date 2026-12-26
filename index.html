@@ -12701,7 +12701,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
     if(e._cancelDC){
       const balTxt = fmt(Math.abs(balance))+(balance<0?' CR':' DR');
       body.push([fmtDate(e.date), e._partialRej?'Partial Reject':'DC - Cancelled', e.dcNo, e._partialRej?(e.invNo||'-'):'Cancelled', lgCancelDescText(e)+lgPdfTags(e, sel)+' | NOT in balance', fmt(e.amount),'','',balTxt]);
-      body.push([fmtDate(e.date), 'Rejection (Auto)', e.dcNo, '-', `Auto rejection entry - DC ${e.dcNo} ka ${fmt(e.amount)} minus (net 0)`, '-'+fmt(e.amount),'','',balTxt]);
+      body.push([fmtDate(e.date), 'Rejection (Auto)', e.dcNo, '-', `Auto rejection entry - DC ${e.dcNo}, ${fmt(e.amount)} deducted (net 0)`, '-'+fmt(e.amount),'','',balTxt]);
       return;
     }
     if(e._pendingDC){
@@ -12786,7 +12786,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
   fy = doc.lastAutoTable.finalY+8;
   doc.setFontSize(10); doc.setFont(undefined,'bold');
   if(totalGstHold>0.5){
-    doc.setTextColor(200,100,0); doc.text(`GST Hold Total: ${cur} ${fmt(totalGstHold)}  (included in Outstanding - party ne GST nahi di)`,14,fy); doc.setTextColor(0,0,0);
+    doc.setTextColor(200,100,0); doc.text(`GST Hold Total: ${cur} ${fmt(totalGstHold)}  (included in Outstanding - GST not paid by party)`,14,fy); doc.setTextColor(0,0,0);
     doc.autoTable({startY:fy+3, head:[['Payment Date','Cheque/Ref','Bill / Invoice #','Bill Total','GST Hold Amount']], body:gstHoldRows.concat([['','','','TOTAL',fmt(totalGstHold)]]), styles:{fontSize:8}, headStyles:{fillColor:[200,100,0]}});
     fy = doc.lastAutoTable.finalY+8;
   } else fy += 2;
@@ -12815,7 +12815,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
       fy = Math.max(y1, doc.lastAutoTable.finalY)+8;
     } else {
       doc.setFontSize(9); doc.setFont(undefined,'normal');
-      doc.text('Is unit ki is range mein koi payment / cheque nahi.', 14, fy+5); fy += 12;
+      doc.text('No payment / cheque for this unit in this period.', 14, fy+5); fy += 12;
     }
   }
 
@@ -24185,7 +24185,7 @@ function lgUnitsCombinedPDF(){
   const showGst = totGst>0.5, showFrt = totFrt>0.5;
   need(50);
   doc.setFontSize(11); doc.setFont(undefined,'bold'); doc.setTextColor(0,0,0);
-  doc.text('Unit-wise Totals (har unit ka alag total)', 14, fy); fy+=3;
+  doc.text('Unit-wise Totals', 14, fy); fy+=3;
   const head2 = ['Unit','Bills','Total Debit (Bills)','Total Credit (Paid)','Deduction'].concat(showFrt?['Freight']:[]).concat(showGst?['GST Hold']:[]).concat(['DC Pending (bina invoice)','OUTSTANDING']);
   const outOf = x=>x.bills-x.paid-x.ded+x.freight;
   const mkRow = x=>[x.label, String(x.billCount), fmt(x.bills), fmt(x.paid), fmt(x.ded)].concat(showFrt?[fmt(x.freight)]:[]).concat(showGst?[fmt(x.gstHold)]:[]).concat([fmt(x.pend)+(x.pendCount?` (${x.pendCount} DC)`:''), fmt(outOf(x))]);
@@ -24246,7 +24246,7 @@ function lgUnitsCombinedPDF(){
     fy = doc.lastAutoTable.finalY+8;
   } else {
     doc.setFontSize(9); doc.setFont(undefined,'normal');
-    doc.text('Selected units ki is range mein koi payment / cheque nahi.', 14, fy+5); fy += 12;
+    doc.text('No payment / cheque for the selected units in this period.', 14, fy+5); fy += 12;
   }
 
   // ---- Summary box ----
@@ -32592,7 +32592,7 @@ function mktSlipHTML(oid, pid, size){
     const kv = (k,v,big)=>`<div style="display:flex;justify-content:space-between;gap:6px;${big?`font-size:${fs+2}px;`:''}"><span>${k}</span><span style="text-align:right;">${v}</span></div>`;
     const pays = d.rows.length ? d.rows.map((r,i)=>`<div style="margin:4px 0;${r.p.id===d.hl?'border:2px solid #000;padding:3px;':''}">
         <div style="display:flex;justify-content:space-between;gap:6px;"><span>${i+1}) ${E(fmtDate(r.p.date))}</span><span>${E(r.p.mode||'-')}</span></div>
-        <div style="display:flex;justify-content:space-between;gap:6px;font-size:${fs+1}px;"><span>Jama: ${fmt(r.a)}</span><span>Baqi: ${fmt(r.bal)}</span></div>
+        <div style="display:flex;justify-content:space-between;gap:6px;font-size:${fs+1}px;"><span>Paid: ${fmt(r.a)}</span><span>Balance: ${fmt(r.bal)}</span></div>
         ${r.p.note?`<div style="font-size:${Math.max(fs-2,9)}px;">${E(r.p.note)}</div>`:''}
         ${r.p.id===d.hl?`<div style="text-align:center;">&#9664; IS RECEIVING &#9654;</div>`:''}
       </div>`).join('') : `<div style="text-align:center;margin:6px 0;">Abhi tak koi payment nahi aayi</div>`;
@@ -34162,7 +34162,7 @@ function bmPdfBilty(doc,b,y){
   if(b.notes)rows.push(['Notes',b.notes]);
   doc.autoTable({startY:y,body:rows,theme:'grid',styles:{fontSize:9},columnStyles:{0:{fontStyle:'bold',cellWidth:44,fillColor:[238,238,245]}}});y=doc.lastAutoTable.finalY+6;
   bmDcNos(b.dc).forEach(no=>{const r=db.find(x=>String(x.dcNo).trim()===no);if(y>255){doc.addPage();y=20;}
-    doc.setFontSize(10);doc.setFont(undefined,'bold');doc.text('DC '+no+(r?'  |  '+r.date+'  |  PO: '+(r.poNo||'-')+'  |  Inv: '+(r.invNo||'-'):'  (DC abhi system mein nahi)'),14,y);
+    doc.setFontSize(10);doc.setFont(undefined,'bold');doc.text('DC '+no+(r?'  |  '+r.date+'  |  PO: '+(r.poNo||'-')+'  |  Inv: '+(r.invNo||'-'):'  (DC not in system)'),14,y);
     if(r){doc.autoTable({startY:y+2,head:[['#','Description','Qty','UOM','Rate','Amount']],body:(r.items||[]).map((it,i)=>[i+1,it.desc||'',it.qty||'',it.uom||'',fmt(it.rate),fmt((parseFloat(it.qty)||0)*(parseFloat(it.rate)||0))]),styles:{fontSize:8},headStyles:{fillColor:[20,20,40]}});y=doc.lastAutoTable.finalY+5;doc.setFontSize(9);doc.text('DC Total (tax ke sath): '+fmt(getDCTotal(r)),14,y);y+=8;}else y+=8;});
   return y;
 }
@@ -34176,7 +34176,7 @@ function bmPartyPDF(p,full){
   const kg=rows.reduce((s,x)=>s+x.weight,0),tot=rows.reduce((s,x)=>s+x.total,0);doc.setFontSize(9);doc.setFont(undefined,'normal');
   doc.text('Total bilty: '+rows.length+'   |   Weight: '+kg.toFixed(1)+' KG   |   Kharcha: Rs '+Math.round(tot).toLocaleString()+'   |   Aakhri bilty: '+(rows[0].date||'-'),14,y);y+=3;
   const po=s=>bmDcNos(s).map(n=>{const r=db.find(x=>String(x.dcNo).trim()===n);return n+(r&&r.poNo?' (PO '+r.poNo+')':'');}).join(', ');
-  doc.autoTable({startY:y+2,head:[['Date','DC (PO)','Bilty / Track','City','Via / Ada','Receiver','Pay','KG','Pkgs','Kharcha']],body:rows.map(x=>[x.date,po(x.dc),x.track||(x.pending?'baqi':''),x.city,x.via,x.b?((x.b.pname||'')+' '+(x.b.pphone||'')).trim():'',x.pay==='paid'?'PAID':x.pay==='topay'?'TO PAY':'',x.weight||'',x.pkgs||'',x.total?Math.round(x.total):'']),styles:{fontSize:8},headStyles:{fillColor:[20,20,40]},foot:[['TOTAL','','','','','','',kg.toFixed(1),'',Math.round(tot)]],footStyles:{fillColor:[230,230,240],textColor:0}});
+  doc.autoTable({startY:y+2,head:[['Date','DC (PO)','Bilty / Track','City','Via / Ada','Receiver','Pay','KG','Pkgs','Expense']],body:rows.map(x=>[x.date,po(x.dc),x.track||(x.pending?'pending':''),x.city,x.via,x.b?((x.b.pname||'')+' '+(x.b.pphone||'')).trim():'',x.pay==='paid'?'PAID':x.pay==='topay'?'TO PAY':'',x.weight||'',x.pkgs||'',x.total?Math.round(x.total):'']),styles:{fontSize:8},headStyles:{fillColor:[20,20,40]},foot:[['TOTAL','','','','','','',kg.toFixed(1),'',Math.round(tot)]],footStyles:{fillColor:[230,230,240],textColor:0}});
   if(full)rows.filter(x=>x.src==='bm').forEach(x=>{doc.addPage('a4','p');const yy=pdfHeader(doc,'Bilty Detail — '+p)||30;bmPdfBilty(doc,x.b,yy+2);});
   doc.save('Party_Bilty_'+p.replace(/[^\w-]+/g,'_')+(full?'_Full':'')+'.pdf');}catch(e){toast('PDF error: '+e.message,'error');}
 }
@@ -34239,6 +34239,19 @@ function plUnitOf(r,person){
   return person.units.find(u=>u.po.split(',').map(plN).filter(Boolean).some(x=>plN(r.poNo).startsWith(x)))
       || person.units.find(u=>lgUnitKey(r.unitName) && lgUnitKey(r.unitName)===lgUnitKey(u.name));
 }
+// Carriage already received inside cheques, shared between the DCs of those invoices
+function plCarRec(r,car){
+  const no=String(r.invNo||'').trim(); if(!no||!car) return 0;
+  const scope=lgScopeParties(r.partyName), list=t=>String(t||'').split(',').map(x=>x.trim());
+  let got=0;
+  ledgerData.forEach(l=>{
+    if(l.type!=='payment'||l.status==='bounced'||!(l.freight>0)||!scope.includes(l.partyName)) return;
+    const invs=list(l.invNo); if(!invs.includes(no)) return;
+    const all=db.filter(x=>!x.cancelled&&scope.includes(x.partyName)&&invs.includes(String(x.invNo||'').trim())).reduce((t,x)=>t+getDCFreight(x),0);
+    if(all>0) got+=l.freight*car/all;
+  });
+  return Math.min(got,car);
+}
 function plRows(p){
   const out=[];
   db.forEach(r=>{
@@ -34247,21 +34260,24 @@ function plRows(p){
     const total=getDCTotal(r), billed=!!String(r.invNo||'').trim();
     const i=billed?rsInfo(r):null, f=i&&i.total>0?total/i.total:0;
     const due=billed?rsDue(r):0, hold=i?Math.min(i.hold,i.due)*f:0;
-    out.push({u:u.name,bdate:r.invNo&&r.invDate?r.invDate+'-'+String(r.invDay||1).padStart(2,'0'):r.date,dc:r.dcNo,po:r.poNo||'-',inv:r.invNo||'-',bill:billed?total:0,paid:billed?total-due:0,hold,due,open:billed?0:total,
-      st:!billed?'Bill nahi bana':due<=1?'Paid':hold>1&&due-hold<=1?'GST Hold':total-due>1?'Short Paid':'Unpaid'});
+    const paid=billed?total-due:0, ded=i?Math.min(i.ded*f,paid):0, extra=i?i.extra*f:0;
+    const car=['receiver','topay'].includes(r.freightBy)?0:getDCFreight(r), carRec=plCarRec(r,car);
+    out.push({ded,extra,car,carRec,u:u.name,bdate:r.invNo&&r.invDate?r.invDate+'-'+String(r.invDay||1).padStart(2,'0'):r.date,dc:r.dcNo,po:r.poNo||'-',inv:r.invNo||'-',bill:billed?total:0,paid:billed?total-due:0,hold,due,open:billed?0:total,
+      st:!billed?'Not Invoiced':due<=1?'Paid':hold>1&&due-hold<=1?'GST Hold':total-due>1?'Short Paid':'Unpaid'});
   });
   return out.sort((a,b)=>String(a.bdate).localeCompare(String(b.bdate)));
 }
 const plSum=(rows,k)=>rows.reduce((t,x)=>t+x[k],0);
 let plFrom='', plTo='';
-const PL_HEAD=['Unit','Date','DC','PO','Invoice','Bill','Paid / Adjust','Pending','GST Hold (pending mein se)','Bina Bill DC','Status'];
+const PL_HEAD=['Unit','Date','DC','PO','Invoice','Bill','Paid / Adjust','Pending','GST Hold (in Pending)','Unbilled DC','Status'];
 const plNums=rs=>['bill','paid','due','hold','open'].map(k=>fmt(plSum(rs,k)));
-const plPeriod=()=>`${plFrom||'Pehla bill'} se ${plTo||'aaj'} tak`;
+const plPeriod=()=>`${plFrom||'First bill'} to ${plTo||'Today'}`;
 // Ek hi table: har unit ki lines, unit total, aakhir mein grand total
 function plReport(p){
   const all=plRows(p), m=x=>String(x.bdate||'').slice(0,7);
   const rows=all.filter(x=>(!plFrom||m(x)>=plFrom)&&(!plTo||m(x)<=plTo));
-  const prev=plFrom?plSum(all.filter(x=>m(x)<plFrom),'due'):0;
+  const older=plFrom?all.filter(x=>m(x)<plFrom):[];
+  const prev=plSum(older,'due')+plSum(older,'open')+plSum(older,'car')-plSum(older,'carRec')-plSum(older,'extra');
   const body=[], empty=[];
   p.units.forEach(u=>{
     const rs=rows.filter(x=>x.u===u.name);
@@ -34270,8 +34286,22 @@ function plReport(p){
     body.push({t:'sub',c:[u.name+' TOTAL','','','','',...plNums(rs),'']});
   });
   body.push({t:'grand',c:['GRAND TOTAL','','','','',...plNums(rows),'']});
-  const final=`Kul Pending: ${fmt(plSum(rows,'due')+prev)}`+(plFrom?` (is muddat ka ${fmt(plSum(rows,'due'))} + pichla baqi ${fmt(prev)})`:'');
-  return {body,empty,final};
+  const t=k=>plSum(rows,k), balance=t('due')-t('hold'), carriage=t('car')-t('carRec');
+  const final=balance+t('hold')+carriage+t('open')+prev-t('extra');
+  const summary=[
+    ['Total Bills Amount',fmt(t('bill'))],
+    ['Less: Payment Received',fmt(t('paid')-t('ded'))],
+    ['Less: Deductions',fmt(t('ded'))],
+    ['Pending Bill Amount (without GST Hold)',fmt(balance)],
+    ['Add: GST Hold Amount',fmt(t('hold'))],
+    [`Add: Carriage Pending (charged ${fmt(t('car'))}, received ${fmt(t('carRec'))})`,fmt(carriage)],
+    ['Add: Pending DC Amount (invoice not made)',fmt(t('open'))],
+    ...(plFrom?[['Add: Previous Balance',fmt(prev)]]:[]),
+    ...(t('extra')>0.5?[['Less: Excess Payment Received',fmt(t('extra'))]]:[]),
+    ['FINAL TOTAL RECEIVABLE',fmt(final)]
+  ];
+  return {body,empty,summary};
+
 }
 const plBtn=(t,f,c)=>`<button class="btn ${c||'btn-neon'} btn-sm" onclick="${f}">${t}</button> `;
 function plDraw(){
@@ -34301,7 +34331,7 @@ function plDrawView(){
     <div>${mon('Kab se (khali = pehle bill se):',plFrom,'plFrom')}${mon('Kab tak:',plTo,'plTo')}</div>
     <h3>${plE(p.name)} — ${plE(p.party)} (${plE(plPeriod())})</h3>
     <div class="tbl-wrap"><table><thead><tr>${PL_HEAD.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rep.body.map(r=>`<tr style="${r.t?'font-weight:800;background:var(--bg3);':''}">${r.c.map(c=>`<td>${plE(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-    <h3>${plE(rep.final)}</h3>${rep.empty.length?`<div style="font-size:12px;">In units ki is muddat mein koi DC nahi mili (report mein shamil nahi): ${plE(rep.empty.join(' | '))}</div>`:''}`;
+    <h3>Summary</h3><div class="tbl-wrap"><table style="max-width:620px;"><tbody>${rep.summary.map((r,i)=>`<tr style="${i===rep.summary.length-1?'font-weight:800;background:var(--bg3);font-size:15px;':''}"><td>${plE(r[0])}</td><td style="text-align:right;">${r[1]}</td></tr>`).join('')}</tbody></table></div>${rep.empty.length?`<div style="font-size:12px;">In units ki is muddat mein koi DC nahi mili (report mein shamil nahi): ${plE(rep.empty.join(' | '))}</div>`:''}`;
   }
   box.innerHTML=h;
 }
@@ -34318,11 +34348,11 @@ function plDel(){ if(!confirm('Ye person delete karein? Records delete nahi hong
 function plPDF(){
   const p=plAll()[plCur], rep=plReport(p), doc=new jspdf.jsPDF('l');
   const y=pdfHeader(doc,`Ledger: ${p.name} - ${p.party}`);
-  doc.setFontSize(9); doc.text(`Muddat: ${plPeriod()}`,14,y+2);
+  doc.setFontSize(9); doc.text(`Period: ${plPeriod()}`,14,y+2);
   doc.autoTable({startY:y+5,head:[PL_HEAD],body:rep.body.map(r=>r.c),styles:{fontSize:7,overflow:'linebreak'},headStyles:{fillColor:[20,20,40]},margin:{bottom:22},
     columnStyles:{0:{cellWidth:36},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right'},9:{halign:'right'}},
     didParseCell:d=>{ if(d.section!=='body') return; const t=rep.body[d.row.index].t; if(t){ d.cell.styles.fontStyle='bold'; d.cell.styles.fillColor=t==='grand'?[255,226,140]:[225,230,245]; } }});
-  doc.autoTable({startY:doc.lastAutoTable.finalY+4,body:[[rep.final]],styles:{fontSize:11,fontStyle:'bold'},margin:{bottom:22}});
+  doc.autoTable({startY:doc.lastAutoTable.finalY+4,head:[['Summary','Amount']],body:rep.summary,styles:{fontSize:10},headStyles:{fillColor:[20,20,40]},margin:{bottom:22},tableWidth:170,pageBreak:'avoid',columnStyles:{1:{halign:'right'}},didParseCell:d=>{ if(d.section==='body'&&d.row.index===rep.summary.length-1){ d.cell.styles.fontStyle='bold'; d.cell.styles.fontSize=12; d.cell.styles.fillColor=[255,226,140]; } }});
   stampBrandLogoOnAllPages(doc);
   doc.save(`Ledger_${p.name.replace(/\W+/g,'_')}.pdf`);
 }
