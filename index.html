@@ -34247,15 +34247,32 @@ function plRows(p){
     const total=getDCTotal(r), billed=!!String(r.invNo||'').trim();
     const i=billed?rsInfo(r):null, f=i&&i.total>0?total/i.total:0;
     const due=billed?rsDue(r):0, hold=i?Math.min(i.hold,i.due)*f:0;
-    out.push({u:u.name,date:r.date,dc:r.dcNo,po:r.poNo||'-',inv:r.invNo||'-',bill:billed?total:0,paid:billed?total-due:0,hold,due,open:billed?0:total,
+    out.push({u:u.name,bdate:r.invNo&&r.invDate?r.invDate+'-'+String(r.invDay||1).padStart(2,'0'):r.date,dc:r.dcNo,po:r.poNo||'-',inv:r.invNo||'-',bill:billed?total:0,paid:billed?total-due:0,hold,due,open:billed?0:total,
       st:!billed?'Bill nahi bana':due<=1?'Paid':hold>1&&due-hold<=1?'GST Hold':total-due>1?'Short Paid':'Unpaid'});
   });
-  return out.sort((a,b)=>a.u.localeCompare(b.u)||String(a.date).localeCompare(String(b.date)));
+  return out.sort((a,b)=>String(a.bdate).localeCompare(String(b.bdate)));
 }
-const plSum=(rows,k)=>rows.reduce((s,x)=>s+x[k],0);
-const PL_HEAD=['Date','DC','PO','Invoice','Bill','Paid / Adjust','GST Hold','Pending','Status'];
-const plCells=x=>[fmtDate(x.date),x.dc,x.po,x.inv,fmt(x.bill||x.open),fmt(x.paid),fmt(x.hold),fmt(x.due),x.st];
-const plTot=rs=>`Bill ${fmt(plSum(rs,'bill'))} | Paid ${fmt(plSum(rs,'paid'))} | Pending ${fmt(plSum(rs,'due'))} (GST Hold ${fmt(plSum(rs,'hold'))}) | Bina bill DC ${fmt(plSum(rs,'open'))}`;
+const plSum=(rows,k)=>rows.reduce((t,x)=>t+x[k],0);
+let plFrom='', plTo='';
+const PL_HEAD=['Unit','Date','DC','PO','Invoice','Bill','Paid / Adjust','Pending','GST Hold (pending mein se)','Bina Bill DC','Status'];
+const plNums=rs=>['bill','paid','due','hold','open'].map(k=>fmt(plSum(rs,k)));
+const plPeriod=()=>`${plFrom||'Pehla bill'} se ${plTo||'aaj'} tak`;
+// Ek hi table: har unit ki lines, unit total, aakhir mein grand total
+function plReport(p){
+  const all=plRows(p), m=x=>String(x.bdate||'').slice(0,7);
+  const rows=all.filter(x=>(!plFrom||m(x)>=plFrom)&&(!plTo||m(x)<=plTo));
+  const prev=plFrom?plSum(all.filter(x=>m(x)<plFrom),'due'):0;
+  const body=[], empty=[];
+  p.units.forEach(u=>{
+    const rs=rows.filter(x=>x.u===u.name);
+    if(!rs.length){ empty.push(u.name); return; }
+    rs.forEach(x=>body.push({t:'',c:[x.u,fmtDate(x.bdate),x.dc,x.po,x.inv,fmt(x.bill),fmt(x.paid),fmt(x.due),fmt(x.hold),fmt(x.open),x.st]}));
+    body.push({t:'sub',c:[u.name+' TOTAL','','','','',...plNums(rs),'']});
+  });
+  body.push({t:'grand',c:['GRAND TOTAL','','','','',...plNums(rows),'']});
+  const final=`Kul Pending: ${fmt(plSum(rows,'due')+prev)}`+(plFrom?` (is muddat ka ${fmt(plSum(rows,'due'))} + pichla baqi ${fmt(prev)})`:'');
+  return {body,empty,final};
+}
 const plBtn=(t,f,c)=>`<button class="btn ${c||'btn-neon'} btn-sm" onclick="${f}">${t}</button> `;
 function plDraw(){
   try{ plDrawView(); }
@@ -34278,13 +34295,13 @@ function plDrawView(){
     ${plEdit.units.map((u,i)=>`<div style="margin:4px 0;"><input placeholder="Unit 1" value="${plE(u.name)}" oninput="plEdit.units[${i}].name=this.value" style="width:180px;"> <input placeholder="PO start (zaroori nahi)" value="${plE(u.po)}" oninput="plEdit.units[${i}].po=this.value" style="width:240px;"> ${plBtn('🗑️',`plEdit.units.splice(${i},1);plDraw()`,'btn-red')}</div>`).join('')}
     ${plPick()}<br>${plBtn('➕ Naya unit likhein',"plEdit.units.push({name:'',po:''});plDraw()")}${plBtn('💾 Save','plCommit()','btn-green')}</div>`;
   } else if(plCur>=0 && plAll()[plCur]){
-    const p=plAll()[plCur], rows=plRows(p);
+    const p=plAll()[plCur], rep=plReport(p);
+    const mon=(label,v,n)=>`${label} <input type="month" value="${v}" onchange="${n}=this.value;plDraw()" style="width:160px;"> `;
     h+=`<div style="margin:10px 0;">${plBtn('✏️ Naam / Units badlein',`plEdit=JSON.parse(JSON.stringify(plAll()[plCur]));plDraw()`,'btn-yellow')}${plBtn('📄 PDF','plPDF()','btn-green')}${plBtn('🗑️ Delete','plDel()','btn-red')}</div>
-    <h3>${plE(p.name)} — ${plE(p.party)}</h3><p><strong>${plTot(rows)}</strong></p>`;
-    p.units.forEach(u=>{
-      const rs=rows.filter(x=>x.u===u.name);
-      h+=`<details open class="card"><summary><strong>${plE(u.name)}</strong> — ${plTot(rs)}</summary><div class="tbl-wrap"><table><thead><tr>${PL_HEAD.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rs.map(x=>`<tr>${plCells(x).map(c=>`<td>${plE(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
-    });
+    <div>${mon('Kab se (khali = pehle bill se):',plFrom,'plFrom')}${mon('Kab tak:',plTo,'plTo')}</div>
+    <h3>${plE(p.name)} — ${plE(p.party)} (${plE(plPeriod())})</h3>
+    <div class="tbl-wrap"><table><thead><tr>${PL_HEAD.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rep.body.map(r=>`<tr style="${r.t?'font-weight:800;background:var(--bg3);':''}">${r.c.map(c=>`<td>${plE(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <h3>${plE(rep.final)}</h3>${rep.empty.length?`<div style="font-size:12px;">In units ki is muddat mein koi DC nahi mili (report mein shamil nahi): ${plE(rep.empty.join(' | '))}</div>`:''}`;
   }
   box.innerHTML=h;
 }
@@ -34299,14 +34316,13 @@ function plCommit(){
 }
 function plDel(){ if(!confirm('Ye person delete karein? Records delete nahi honge.')) return; plAll().splice(plCur,1); plCur=-1; plSave(); plDraw(); }
 function plPDF(){
-  const p=plAll()[plCur], rows=plRows(p), doc=new jspdf.jsPDF('l');
-  let y=pdfHeader(doc,`Ledger: ${p.name} - ${p.party}`);
-  p.units.forEach(u=>{
-    const rs=rows.filter(x=>x.u===u.name);
-    doc.autoTable({startY:y,head:[[{content:u.name+' - '+plTot(rs),colSpan:9}],PL_HEAD],body:rs.map(plCells),styles:{fontSize:7},headStyles:{fillColor:[20,20,40]},margin:{bottom:22}});
-    y=doc.lastAutoTable.finalY+6;
-  });
-  doc.autoTable({startY:y,body:[['GRAND TOTAL: '+plTot(rows)]],styles:{fontSize:9,fontStyle:'bold'},margin:{bottom:22}});
+  const p=plAll()[plCur], rep=plReport(p), doc=new jspdf.jsPDF('l');
+  const y=pdfHeader(doc,`Ledger: ${p.name} - ${p.party}`);
+  doc.setFontSize(9); doc.text(`Muddat: ${plPeriod()}`,14,y+2);
+  doc.autoTable({startY:y+5,head:[PL_HEAD],body:rep.body.map(r=>r.c),styles:{fontSize:7,overflow:'linebreak'},headStyles:{fillColor:[20,20,40]},margin:{bottom:22},
+    columnStyles:{0:{cellWidth:36},5:{halign:'right'},6:{halign:'right'},7:{halign:'right'},8:{halign:'right'},9:{halign:'right'}},
+    didParseCell:d=>{ if(d.section!=='body') return; const t=rep.body[d.row.index].t; if(t){ d.cell.styles.fontStyle='bold'; d.cell.styles.fillColor=t==='grand'?[255,226,140]:[225,230,245]; } }});
+  doc.autoTable({startY:doc.lastAutoTable.finalY+4,body:[[rep.final]],styles:{fontSize:11,fontStyle:'bold'},margin:{bottom:22}});
   stampBrandLogoOnAllPages(doc);
   doc.save(`Ledger_${p.name.replace(/\W+/g,'_')}.pdf`);
 }
