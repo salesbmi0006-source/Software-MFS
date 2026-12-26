@@ -8247,6 +8247,70 @@ function populateChequeList(){
 }
 
 // ==================== RECORDS RENDERING ====================
+// ===== Records ka payment status — Ledger se (v126) =====
+let _rsCache=null;
+function rsBuild(){
+  const groups={}, bills={};
+  db.forEach(r=>{
+    const no=String(r.invNo||'').trim(); if(!no||r.cancelled) return;
+    const scope=lgScopeParties(r.partyName), k=scope.join('|')+'#'+no;
+    const g=groups[k]||(groups[k]={scope,no,total:0,tax:0,paid:0,ded:0,hold:0,pend:false,bounced:false,found:false});
+    g.total+=getDCTotal(r); g.tax+=getDCTotal(r)-getDCBasic(r);
+    bills[no]=g.total;
+  });
+  const byNo={};
+  Object.values(groups).forEach(g=>(byNo[g.no]=byNo[g.no]||[]).push(g));
+  ledgerData.forEach(l=>{
+    if(l.type!=='payment') return;
+    const invs=String(l.invNo||'').split(',').map(x=>x.trim()).filter(Boolean);
+    const al=l.allocations||[];
+    const net=(l.amount||0)+(l.deduction||0)-(l.freight||0);
+    const sum=invs.reduce((t,n)=>t+(bills[n]||0),0);
+    const nos=al.length?[...new Set(al.map(a=>String(a.invNo).trim()))]:invs;
+    nos.forEach(no=>(byNo[no]||[]).forEach(g=>{
+      if(!g.scope.includes(l.partyName)) return;
+      if(l.status==='bounced'){ g.bounced=true; return; }
+      g.found=true; if(l.status==='pending') g.pend=true;
+      if(al.length) al.filter(a=>String(a.invNo).trim()===no).forEach(a=>{ const d=(a.deduction||0)+(a.dn||0); g.paid+=(a.amount||0)+d; g.ded+=d; });
+      else { g.paid+=invs.length>1?net*(sum>0?(bills[no]||0)/sum:1/invs.length):net; if(invs.length===1) g.ded+=l.deduction||0; }
+      (l.gstHoldDetails||[]).forEach(d=>{ if(l.gstHold>0&&String(d.invNo).trim()===no) g.hold+=d.amount||0; });
+    }));
+  });
+  return groups;
+}
+function rsInfo(r){
+  if(!_rsCache){ _rsCache=rsBuild(); setTimeout(()=>{_rsCache=null;},0); }
+  const no=String(r.invNo||'').trim();
+  const g=_rsCache[lgScopeParties(r.partyName).join('|')+'#'+no];
+  if(!g) return null;
+  let paid=g.paid;
+  // Ledger mein entry na ho to purana cheque record dekho
+  if(!g.found && !g.bounced && cheques.some(c=>(c.invoices||[]).includes(r.invNo)||c.invNo===r.invNo)) paid=g.total;
+  const due=Math.max(0,g.total-paid);
+  return {...g,paid,due,extra:Math.max(0,paid-g.total)};
+}
+function rsIsPaid(r){ const i=rsInfo(r); return !!i && i.due<=1; }
+function rsDue(r){ const i=rsInfo(r); if(!i) return getDCTotal(r); return i.total>0 ? i.due*getDCTotal(r)/i.total : 0; }
+function rsBadge(r){
+  if(!r.invNo||r.cancelled) return '<span style="color:var(--text3);font-size:10px;">-</span>';
+  const i=rsInfo(r); if(!i) return '-';
+  const line=(t,c)=>`<div style="font-size:10px;font-weight:700;color:${c};white-space:nowrap;">${t}</div>`;
+  const tag=(t,c)=>`<span class="badge ${c}">${t}</span>`;
+  const hold=Math.min(i.hold,i.due), rest=i.due-hold;
+  let h;
+  if(i.due<=1) h=tag('💰 PAID','badge-paid');
+  else if(i.paid<=1) h=tag(i.bounced?'❌ CHEQUE BOUNCE':'UNPAID','badge-unpaid');
+  else if(hold>1 && rest<=1) h=tag('💰 PAID','badge-paid')+line('🟠 GST Hold '+fmt(hold),'#e67e22');
+  else if(i.tax>1 && Math.abs(i.due-i.tax)<=2) h=tag('💰 PAID','badge-paid')+line('🟠 GST Pending '+fmt(i.due),'#e67e22');
+  else {
+    h=tag('🟡 SHORT PAID','badge-pending')+line('Mili '+fmt(i.paid),'#1fbf75')+line('Baqi '+fmt(rest),'var(--neon3)');
+    if(hold>1) h+=line('🟠 GST Hold '+fmt(hold),'#e67e22');
+  }
+  if(i.extra>1) h+=line('⬆️ Zyada aayi '+fmt(i.extra),'#f5a623');
+  if(i.ded>1) h+=line('✂️ Cut '+fmt(i.ded),'var(--text3)');
+  if(i.pend) h+=line('⏳ Cheque clear hona baqi','#f5a623');
+  return h;
+}
 function getFilteredRecords(){
   let recs = [...db];
   const search = (document.getElementById('searchInput')||{}).value?.toLowerCase()||'';
@@ -8355,7 +8419,7 @@ function renderRecords(){
         </div>
       </td>
       <td>${statusBadge(st)}</td>
-      <td>${rec.invNo?(hasPay?'<span class="badge badge-paid">💰 PAID</span>':'<span class="badge badge-unpaid">UNPAID</span>'):'<span style="color:var(--text3);font-size:10px;">-</span>'}</td>
+      <td>${rsBadge(rec)}</td>
       <td style="white-space:nowrap;">
         <button class="btn btn-neon btn-xs" onclick="quickView(${idx})">🔍</button>
         <button class="btn btn-yellow btn-xs" onclick="editDC(${idx})">✏️</button>
@@ -9845,12 +9909,12 @@ function renderDashboard(){
   // Amount summary
   const paid = cheques.reduce((s,c)=>(s+(c.amount||0)),0);
   const outstanding = invoiced.reduce((s,r)=>s+getDCTotal(r),0);
-  const paidRecs = invoiced.filter(r=>cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
-  const unpaid = invoiced.filter(r=>!cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
+  const paidRecs = invoiced.filter(r=>rsIsPaid(r));
+  const unpaid = invoiced.filter(r=>!rsIsPaid(r));
   document.getElementById('amount-summary').innerHTML = `
     <div class="stats-grid" style="grid-template-columns:repeat(2,1fr);">
       <div class="stat-card c4"><div class="stat-val" style="font-size:14px;">${cur} ${fmt(paidRecs.reduce((s,r)=>s+getDCTotal(r),0))}</div><div class="stat-label">💰 Paid Amount</div></div>
-      <div class="stat-card c3"><div class="stat-val" style="font-size:14px;">${cur} ${fmt(unpaid.reduce((s,r)=>s+getDCTotal(r),0))}</div><div class="stat-label">⏳ Outstanding</div></div>
+      <div class="stat-card c3"><div class="stat-val" style="font-size:14px;">${cur} ${fmt(unpaid.reduce((s,r)=>s+rsDue(r),0))}</div><div class="stat-label">⏳ Outstanding</div></div>
       <div class="stat-card c5"><div class="stat-val" style="font-size:14px;">${cur} ${fmt(pendingAmt)}</div><div class="stat-label">📋 Pending Amt</div></div>
       <div class="stat-card c6"><div class="stat-val" style="font-size:14px;">${cancelled.length}</div><div class="stat-label">❌ Cancelled</div></div>
     </div>`;
@@ -9938,7 +10002,7 @@ function renderAgingReport(){
   const cur = settings.currency||'PKR';
   const today = new Date();
   const invoiced = db.filter(r=>!r.cancelled && r.invNo);
-  const unpaid = invoiced.filter(r=>!cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
+  const unpaid = invoiced.filter(r=>!rsIsPaid(r));
   const byParty = {};
   unpaid.forEach(r=>{
     const refDate = r.invDate || r.date;
@@ -10023,7 +10087,7 @@ function renderCashFlowProjection(){
   const cur = settings.currency||'PKR';
   const today = new Date();
   const invoiced = db.filter(r=>!r.cancelled && r.invNo);
-  const unpaid = invoiced.filter(r=>!cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
+  const unpaid = invoiced.filter(r=>!rsIsPaid(r));
   let totalDays=0, count=0;
   invoiced.forEach(r=>{
     const chq = cheques.find(c=>(c.invoices||[]).includes(r.invNo));
@@ -10183,10 +10247,10 @@ function showYearStats(){
 }
 function showAmountCards(){
   const inv = db.filter(r=>!r.cancelled&&r.invNo);
-  const paid = inv.filter(r=>cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
-  const unpaid = inv.filter(r=>!cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
+  const paid = inv.filter(r=>rsIsPaid(r));
+  const unpaid = inv.filter(r=>!rsIsPaid(r));
   const cur=settings.currency||'PKR';
-  alert(`AMOUNT SUMMARY\n\nTotal Invoiced: ${cur} ${fmt(inv.reduce((s,r)=>s+getDCTotal(r),0))}\nPaid: ${cur} ${fmt(paid.reduce((s,r)=>s+getDCTotal(r),0))}\nOutstanding: ${cur} ${fmt(unpaid.reduce((s,r)=>s+getDCTotal(r),0))}\nCancelled: ${db.filter(r=>r.cancelled).length} records`);
+  alert(`AMOUNT SUMMARY\n\nTotal Invoiced: ${cur} ${fmt(inv.reduce((s,r)=>s+getDCTotal(r),0))}\nPaid: ${cur} ${fmt(paid.reduce((s,r)=>s+getDCTotal(r),0))}\nOutstanding: ${cur} ${fmt(unpaid.reduce((s,r)=>s+rsDue(r),0))}\nCancelled: ${db.filter(r=>r.cancelled).length} records`);
 }
 
 function saveLedgerOpeningBalance(){
@@ -12818,15 +12882,15 @@ function openPdfMenu(){
 
 // ==================== EXTRA REPORTS ====================
 function showUnpaidReport(){
-  const unpaid=db.filter(r=>!r.cancelled&&r.invNo&&!cheques.some(c=>(c.invoices||[]).includes(r.invNo)));
+  const unpaid=db.filter(r=>!r.cancelled&&r.invNo&&!rsIsPaid(r));
   const cur=settings.currency||'PKR';
-  const total=unpaid.reduce((s,r)=>s+getDCTotal(r),0);
+  const total=unpaid.reduce((s,r)=>s+rsDue(r),0);
   document.getElementById('report-result').style.display='block';
   document.getElementById('report-result').innerHTML=`
     <div class="card-header"><div class="card-title">💸 Unpaid Invoices (${unpaid.length})</div>
     <div style="font-size:14px;color:var(--neon3);">Total: ${cur} ${fmt(total)}</div></div>
     <div class="tbl-wrap"><table><thead><tr><th>DC No</th><th>Date</th><th>Party</th><th>Invoice</th><th>Inv Month</th><th>Amount</th></tr></thead><tbody>
-    ${unpaid.map(r=>`<tr><td>${r.dcNo}</td><td>${fmtDate(r.date)}</td><td>${r.partyName}</td><td>${r.invNo}</td><td>${r.invDate||'-'}</td><td style="text-align:right;font-weight:700;">${fmt(getDCTotal(r))}</td></tr>`).join('')}
+    ${unpaid.map(r=>`<tr><td>${r.dcNo}</td><td>${fmtDate(r.date)}</td><td>${r.partyName}</td><td>${r.invNo}</td><td>${r.invDate||'-'}</td><td style="text-align:right;font-weight:700;">${fmt(rsDue(r))}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 function showPartyRecordSummary(){
@@ -12838,7 +12902,7 @@ function showPartyRecordSummary(){
     partyData[r.partyName].count++;
     partyData[r.partyName].total+=tot;
     if(r.invNo){
-      if(cheques.some(c=>(c.invoices||[]).includes(r.invNo))) partyData[r.partyName].paid+=tot;
+      if(rsIsPaid(r)) partyData[r.partyName].paid+=tot;
       else partyData[r.partyName].outstanding+=tot;
     }
   });
@@ -24763,7 +24827,7 @@ function getPOPaymentAlerts(){
     if(!po.terms) return;
     const linkedInvoiced = db.filter(r=>!r.cancelled && r.invNo && normPoNo(r.poNo)===normPoNo(po.poNo));
     linkedInvoiced.forEach(r=>{
-      const isPaid = cheques.some(c=>(c.invoices||[]).includes(r.invNo));
+      const isPaid = rsIsPaid(r);
       if(isPaid) return;
       const refDate = r.invDate || r.date;
       if(!refDate) return;
