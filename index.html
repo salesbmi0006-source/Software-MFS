@@ -34208,7 +34208,8 @@ function bmEstRender(){
 }
 </script>
 
-<div id="pl-box" style="display:none;position:fixed;inset:0;z-index:900;background:var(--bg,#111);color:var(--text);overflow:auto;padding:16px;"></div>
+<div id="pl-box" style="display:none;position:fixed;inset:0;z-index:99990;background:var(--bg,#111);color:var(--text);overflow:auto;padding:16px;"></div>
+<style>#toast,.toast,.toast-container,#toast-container{z-index:99999!important;}</style>
 <script>
 // ===== Person / Unit Ledger (v127). Save: settings.personLedgers =====
 let plParty='', plCur=-1, plEdit=null;
