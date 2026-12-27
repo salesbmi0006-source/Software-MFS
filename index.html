@@ -6748,7 +6748,7 @@ async function initRealtimeSync(){
       return;
     }
     lastKnownGoodCloudCounts = { db:(data.db||[]).length, purchaseOrders:(data.purchaseOrders||[]).length, employees:(data.employees||[]).length, ledgerData:(data.ledgerData||[]).length };
-    if(data.updatedAt && data.updatedAt === cloudLastAppliedUpdatedAt){
+    if(data.updatedAt && data.updatedAt === cloudLastAppliedUpdatedAt && !pendingCloudSyncDirty){
       hideCloudLoadingOverlay('done');
       return; // already applied, nothing new
     }
@@ -6759,7 +6759,7 @@ async function initRealtimeSync(){
     // came back. Figure out whether anyone else ALSO changed the cloud data
     // during our offline window first.
     if(pendingCloudSyncDirty){
-      if(cloudLastAppliedUpdatedAt===null){
+      if(cloudLastAppliedUpdatedAt===null && !localStorage.getItem('sau_sync_pending')){
         // FIX (2026-07-14): this is the very FIRST cloud read this page load
         // has seen. There's no real cloud baseline yet to compare against, so
         // this can't be a genuine "offline edit conflict" — it was just
@@ -6943,8 +6943,10 @@ async function pushLocalDataToCloud(forceOverride){
       setSaveBadge('error', '⚠️ Not saved yet');
       return;
     }
+    const sauSent = window.sauSeq;
     await cloudDbRef.ref(CLOUD_DATA_NODE).set(sanitizeForFirebase(data));
     cloudLastAppliedUpdatedAt = data.updatedAt;
+    sauSynced(data.updatedAt, sauSent);
     lastKnownGoodCloudCounts = { db:(data.db||[]).length, purchaseOrders:(data.purchaseOrders||[]).length, employees:(data.employees||[]).length, ledgerData:(data.ledgerData||[]).length };
     setCloudStatus('🟢 Live sync — last update: '+new Date(data.updatedAt).toLocaleString()+' (you)');
     setSaveBadge('saved');
@@ -7155,7 +7157,7 @@ async function applyRestoredBackupData(data){
   if(data.fbrStockData && Array.isArray(data.fbrStockData.master)){ fbsData = data.fbrStockData; fbsEnsureSplit(); saveFbsData(); }
   if(data.rateLists) rateLists = data.rateLists;
   if(data.partyDispatchData) partyDispatchData = data.partyDispatchData;
-  if(data.biltyMgr && typeof bmData!=='undefined'){ bmData = Object.assign({adas:[],persons:{},partyAddr:{},bilties:[],last:{},cities:[],ps:{}}, data.biltyMgr); try{ bmSave(); }catch(e){} }
+  if(data.biltyMgr && typeof bmData!=='undefined'){ bmData = Object.assign({adas:[],persons:{},partyAddr:{},bilties:[],last:{},cities:[],ps:{},qe:(bmData.qe||[]),qps:(bmData.qps||{})}, data.biltyMgr); try{ bmSave(); }catch(e){} }
   if(data.savedQuotations) savedQuotations = data.savedQuotations;
   if(data.quotSettings) quotSettings = {...quotSettings, ...data.quotSettings};
   if(data.rrSettings) rrSettings = {...rrSettings, ...data.rrSettings};
@@ -19273,6 +19275,7 @@ function buildTimeReport(mode){
       else if(a.type==='late' && settings.fineEnabled && settings.fineLateType==='fixed') fine = parseFloat(settings.fineLateAmount)||0;
       if(a.type==='absent') t.absent++; else if(a.type==='leave') t.leave++; else t.came++;
       if(isLate && a.type!=='absent'){ t.late++; t.lateMin += a.lateMin||0; }
+      if(sauWaived(a)) fine = 0;
       t.fine += fine;
       return {date:a.date, type:a.type, checkIn:a.checkIn||'', checkOut:a.checkOut||'', lateMin:a.lateMin||0, isLate, status:attStatusText(a), fine};
     });
@@ -19592,7 +19595,7 @@ function renderAttendanceDashboard(){
         (entry.checkIn ? `🟢 In: ${fmtT12(entry.checkIn)} <b style="color:${entry.isLate?'#ff5c5c':'var(--neon)'};">(${attStatusText(entry)})</b>` : '') +
         (entry.checkOut ? ` &nbsp; 🔴 Out: ${fmtT12(entry.checkOut)}` : (settings.attendanceInOutMode && entry.checkIn ? ` &nbsp; <span style="color:var(--neon2);">(awaiting check-out)</span>` : '')) +
         (entry.overtimeHours ? ` &nbsp; ⏱️ OT: ${entry.overtimeHours} hrs (${cur2} ${fmt(entry.overtimeAmount||0)})` : '') +
-        (entry.fine>0 ? ` &nbsp; 💸 Fine: ${cur2} ${fmt(entry.fine)}` : '') +
+        (entry.fine>0 && !sauWaived(entry) ? ` &nbsp; 💸 Fine: ${cur2} ${fmt(entry.fine)}` : '') +
         `</div>`;
     }
     return `<div class="accent-box" style="display:flex;align-items:center;gap:10px;margin-bottom:6px;flex-wrap:wrap;">
@@ -34446,5 +34449,65 @@ function jmSave(){ const amt=parseFloat(document.getElementById('jm-amt').value)
   jmRender();
   new MutationObserver(()=>{ if(panel.classList.contains('active')) jmRender(); }).observe(panel,{attributes:true,attributeFilter:['class']});
 })();
+</script>
+<script>
+function sauWaived(a){ const e=employees.find(x=>(x.attendance||[]).includes(a)); return !!(e&&(e.waive||[]).includes(String(a.date).slice(0,7))); }
+slipEntryFine=(function(o){return a=>sauWaived(a)?0:o(a);})(slipEntryFine);
+mfEntryFine=(function(o){return a=>sauWaived(a)?0:o(a);})(mfEntryFine);
+function waiveFine(on){
+  const month=document.getElementById('mf-month').value, id=document.getElementById('mf-emp').value;
+  if(!month){ toast('Pehle month select karein','warning'); return; }
+  const list=employees.filter(e=>id==='all'?(e.status!=='terminated'&&e.status!=='resigned'):e.id===id);
+  if(!confirm(month+': '+(id==='all'?'sab workers':(list[0]||{}).name)+(on?' ka fine 0 karna hai?':' ka fine wapas lagana hai?'))) return;
+  list.forEach(e=>{ e.waive=(e.waive||[]).filter(m=>m!==month); if(on) e.waive.push(month); });
+  saveEmployees(); showMonthlyFine(); renderAttendanceDashboard();
+  if(salarySlips.some(x=>x.month===month)){ document.getElementById('salary-month').value=month; generateMonthlySalarySlips(); }
+  toast(on?'Fine maaf ho gaya':'Fine wapas lag gaya','success');
+}
+document.getElementById('mf-output').insertAdjacentHTML('beforebegin','<div class="flex-gap" style="flex-wrap:wrap;margin-top:8px"><button class="btn btn-green btn-sm" onclick="waiveFine(true)">🤝 Is month ka fine 0 karo</button><button class="btn btn-sm" onclick="waiveFine(false)">↩️ Fine wapas lagao</button></div>');
+</script>
+<script>
+/* Offline safety: yaad rakho ke cloud par bhejna baqi hai */
+window.sauSeq=0; let sauTouched=false, sauUndoStack=[], sauRedoStack=[];
+['pointerdown','keydown'].forEach(ev=>document.addEventListener(ev,()=>sauTouched=true,true));
+function sauSynced(at,sent){ localStorage.setItem('sau_sync_base',at); if(sent===window.sauSeq){ localStorage.removeItem('sau_sync_pending'); pendingCloudSyncDirty=false; } }
+if(localStorage.getItem('sau_sync_pending')){ pendingCloudSyncDirty=true; cloudLastAppliedUpdatedAt=localStorage.getItem('sau_sync_base'); setTimeout(()=>toast('Pichli dafa ka data cloud par baqi tha — internet aate hi sync hoga','info'),2000); }
+scheduleCloudPush=(function(o){return function(){ if(sauTouched&&!cloudApplyingRemote){ window.sauSeq++; localStorage.setItem('sau_sync_pending','1'); } o(); };})(scheduleCloudPush);
+applyRestoredBackupData=(function(o){return async function(data){ const remote=cloudApplyingRemote; const r=await o.apply(this,arguments); if(remote){ sauUndoStack=[]; sauRedoStack=[]; localStorage.removeItem('sau_sync_pending'); if(data&&data.updatedAt) localStorage.setItem('sau_sync_base',data.updatedAt); } return r; };})(applyRestoredBackupData);
+
+/* Undo / Redo (Employee data) */
+saveEmployees=(function(o){return function(){ const old=localStorage.getItem('sau_employees'); if(sauTouched&&old&&old!==JSON.stringify(employees)){ sauUndoStack.push(old); if(sauUndoStack.length>15) sauUndoStack.shift(); sauRedoStack=[]; } o(); };})(saveEmployees);
+function sauStep(redo){ const from=redo?sauRedoStack:sauUndoStack, to=redo?sauUndoStack:sauRedoStack;
+  if(!from.length){ toast(redo?'Redo ke liye kuch nahi':'Undo ke liye kuch nahi','warning'); return; }
+  to.push(JSON.stringify(employees)); employees=JSON.parse(from.pop());
+  safeSetItem('sau_employees',JSON.stringify(employees)); populateEmployeeList();
+  renderEmployees(); renderAttendanceDashboard(); jmRender(); toast(redo?'Redo ho gaya':'Undo ho gaya','success'); }
+document.querySelector('#panel-employees > .card').insertAdjacentHTML('beforeend',' <button class="btn btn-sm" onclick="sauStep(false)">↩️ Undo</button> <button class="btn btn-sm" onclick="sauStep(true)">↪️ Redo</button>');
+</script>
+<script>
+/* Quick Envelope: list hamesha maujood, har print save */
+qeRenderList=(function(o){return function(){ bmData.qe=bmData.qe||[]; o(); };})(qeRenderList);
+qeSave=(function(o){return function(print){ bmData.qe=bmData.qe||[]; o(print); };})(qeSave);
+qeDoPrint=function(){ const r=qeFormRec(), old=(bmData.qe||[]).find(x=>x.id===r.id); if(old&&old.name.toLowerCase()!==r.name.toLowerCase()) bmEl('qe-id').value=''; qeSave(true); };
+</script>
+<script>
+/* Full sync: sara data, pictures/PDF cloud par nahi jate */
+const SAU_META=['sau_document_manager','sau_digital_invoices'];
+const SAU_EXTRA=['sau_supplier_pos','sau_supplier_po_settings','sau_brand_price_lists_v2','sau_quot_templates_v2','sau_courier_rates','sau_courier_party_prefs','sau_trash_bin','sau_bank_letter_prefs','sau_bank_prefs','sau_quot_desc_history','sau_ledger_ticks','sau_jm_amt',...SAU_META];
+function sauExtra(skip){ const o={}; SAU_EXTRA.forEach(k=>{ const v=localStorage.getItem(k); if(v!==null&&!(skip||[]).includes(k)) o[k]=v; }); return o; }
+function sauWalk(x,fn){ if(typeof x==='string'){ if(x.startsWith('data:')) return fn(x); if((x[0]==='{'||x[0]==='[')&&x.includes('data:')){ try{ return JSON.stringify(sauWalk(JSON.parse(x),fn)); }catch(e){} } return x; }
+  if(Array.isArray(x)) return x.map(v=>sauWalk(v,fn));
+  if(x&&typeof x==='object'){ const o={}; for(const k in x) o[k]=sauWalk(x[k],fn); return o; } return x; }
+function sauHash(s){ let h=2166136261; for(let i=0;i<s.length;i++) h=Math.imul(h^s.charCodeAt(i),16777619); return (h>>>0).toString(36)+'x'+s.length; }
+const sauRef=s=>(s.length<100||s.includes(';sauref='))?s:'data:image/png;sauref='+sauHash(s)+';base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+const sauCloudRaw=buildCloudSyncData;
+buildCloudSyncData=function(){ const d=sauCloudRaw(); d.extraStore=sauExtra(); return sauWalk(d,sauRef); };
+buildFullBackupData=(function(o){return async function(){ const d=await o.apply(this,arguments); d.extraStore=sauExtra(SAU_META); return d; };})(buildFullBackupData);
+function sauSetExtra(k,v){ if(v==='[]'||v==='{}') return; localStorage.setItem(k,v); const p=()=>JSON.parse(v);
+  try{ if(k==='sau_supplier_pos') supplierPOs=p(); else if(k==='sau_brand_price_lists_v2') brandPriceLists=p(); else if(k==='sau_quot_templates_v2') quotTemplates=p(); else if(k==='sau_courier_rates') courierRateCards=p(); else if(k==='sau_trash_bin') trashBin=p(); else if(k==='sau_document_manager') documentManager=p(); else if(k==='sau_digital_invoices') digitalInvoices=p(); }catch(e){ console.error('extra apply',k,e); } }
+applyRestoredBackupData=(function(o){return async function(data){
+  const have={}; sauWalk({a:sauCloudRaw(),b:sauExtra()},s=>{ if(!s.includes(';sauref=')) have[sauHash(s)]=s; return s; });
+  const d=sauWalk(data,s=>{ const m=s.match(/;sauref=(\w+);/); return m&&have[m[1]]?have[m[1]]:s; });
+  const r=await o.call(this,d); Object.entries(d.extraStore||{}).forEach(([k,v])=>{ if(SAU_EXTRA.includes(k)) sauSetExtra(k,v); }); return r; };})(applyRestoredBackupData);
 </script>
 </body></html>
