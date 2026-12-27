@@ -2722,6 +2722,8 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
   </div>
 </div>
 
+<div class="modal-overlay" id="toolsModal"><div class="modal modal-lg"><div class="modal-header"><h3>🧰 Reports &amp; Settings</h3><button class="close-btn" onclick="closeModal('toolsModal')">✕</button></div><div class="modal-body"><div class="flex-gap" id="tools-menu" style="flex-wrap:wrap;margin-bottom:10px"></div><div id="tools-body"></div></div></div></div>
+<div class="modal-overlay" id="hlModal"><div class="modal"><div class="modal-header"><h3 id="hl-title"></h3><button class="close-btn" onclick="closeModal('hlModal')">✕</button></div><div class="modal-body"><div class="form-group"><label>Time</label><input type="time" id="hl-time"></div><div class="form-group"><label>Reason</label><input type="text" id="hl-reason" placeholder="Wajah likhein"></div></div><div class="modal-footer"><button class="btn btn-green" onclick="saveHL()">💾 Save</button><button class="btn btn-red" id="hl-remove" onclick="saveHL(true)">Mark hatao</button></div></div></div>
 <!-- ADD/EDIT EMPLOYEE MODAL -->
 <div class="modal-overlay" id="addEmployeeModal">
 <div class="modal modal-lg">
@@ -18659,7 +18661,7 @@ async function saveEmployee(){
     tax:document.getElementById('emp-tax').value,
     eobi:document.getElementById('emp-eobi').value,
     pf:document.getElementById('emp-pf').value,
-    username, password,
+    username: document.getElementById('emp-cnic').value.trim(), password: password||'0000', pwV:1,
     picBase64, attendance: empTempAttendance, money: empTempMoney, documents: empTempDocs
   };
   if(editingEmpIdx!==null){
@@ -19713,7 +19715,7 @@ function computeEmployeeSalaryForMonth(emp, month){
   const baseSalary = parseFloat(emp.salary)||0;
   const perDayRate = baseSalary/30; // Salary is always calculated on a fixed 30-day basis, even for 31-day months
   const deduction = (absent * perDayRate) + (halfday * perDayRate * 0.5);
-  const moneyThisMonth = (emp.money||[]).filter(mo=>mo.date && mo.date.slice(0,7)===month);
+  const moneyThisMonth = (emp.money||[]).filter(mo=>mo.date && mo.date.slice(0,7)===month && !mo.paid);
   const weeklyBonus = moneyThisMonth.filter(mo=>mo.type==='weeklybonus').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
   const bonus = moneyThisMonth.filter(mo=>mo.type==='bonus'||mo.type==='weeklybonus').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
   const overtime = moneyThisMonth.filter(mo=>mo.type==='overtime').reduce((s,mo)=>s+(parseFloat(mo.amount)||0),0);
@@ -34356,5 +34358,93 @@ function plPDF(){
   stampBrandLogoOnAllPages(doc);
   doc.save(`Ledger_${p.name.replace(/\W+/g,'_')}.pdf`);
 }
+</script>
+<script>
+/* ===== v134 ===== */
+function sauLoginFix(){ let ch=false; employees.forEach(e=>{ const u=(e.cnic||'').trim(); if(!e.pwV){e.password='0000';e.pwV=1;ch=true;} if((e.username||'')!==u){e.username=u;ch=true;} }); if(ch) saveEmployees(); }
+employeeLogin=(function(orig){return function(){ sauLoginFix(); const el=document.getElementById('emplogin-username'); const d=s=>String(s||'').replace(/\D/g,''); const m=employees.find(e=>d(e.cnic)&&d(e.cnic)===d(el.value)); if(m) el.value=m.username; orig(); };})(employeeLogin);
+renderEmployees=(function(orig){return function(){ sauLoginFix(); orig(); };})(renderEmployees);
+
+/* Advance / Bonus: edit + delete */
+let moneyEditI=null;
+renderEmpMoneyLog=function(){ const el=document.getElementById('emp-money-log'); if(!el) return; el.style.maxHeight='180px';
+  const ic={advance:'💵',bonus:'🎁',weeklybonus:'🎁 Weekly',commission:'📈',overtime:'⏱️'};
+  el.innerHTML=empTempMoney.map((m,i)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:4px"><span style="flex:1">${ic[m.type]||''} ${m.date} — ${m.amount} ${m.note?'('+escH(m.note)+')':''}</span><button type="button" class="btn btn-xs btn-neon" onclick="editMoney(${i})">✏️ Edit</button><button type="button" class="btn btn-xs btn-red" onclick="delMoney(${i})">🗑️ Delete</button></div>`).reverse().join('')||'No entries yet'; };
+function moneyFill(m){ ['amt','type','date','note'].forEach(k=>{ document.getElementById('emp-money-'+k).value = m ? (k==='amt'?m.amount:m[k]||'') : (k==='type'?'advance':''); }); }
+function editMoney(i){ moneyEditI=i; moneyFill(empTempMoney[i]); toast('Badlein, phir ➕ Log dabayein, aakhir mein Save Employee','info'); }
+function delMoney(i){ if(!confirm('Ye entry delete karni hai?')) return; empTempMoney.splice(i,1); moneyEditI=null; moneyFill(null); renderEmpMoneyLog(); }
+addMoneyEntry=(function(orig){return function(){ if(moneyEditI===null) return orig();
+  const v=k=>document.getElementById('emp-money-'+k).value, amt=parseFloat(v('amt'))||0; if(!amt){toast('Enter amount','warning');return;}
+  empTempMoney[moneyEditI]={...empTempMoney[moneyEditI],amount:amt,type:v('type'),date:v('date')||empTempMoney[moneyEditI].date,note:v('note').trim()};
+  moneyEditI=null; moneyFill(null); renderEmpMoneyLog(); toast('Entry update ho gayi — Save Employee dabayein','success'); };})(addMoneyEntry);
+openEmployeeModal=(function(orig){return function(idx){ sauLoginFix(); moneyEditI=null; moneyFill(null); orig(idx);
+  const c=document.getElementById('emp-cnic'), u=document.getElementById('emp-username'), p=document.getElementById('emp-password');
+  u.readOnly=true; u.placeholder='CNIC se khud bharega'; u.value=c.value.trim(); c.oninput=()=>u.value=c.value.trim(); if(!p.value) p.value='0000'; };})(openEmployeeModal);
+
+/* Half Day / Late: time + reason */
+let hlCtx=null;
+quickMarkAttendance=(function(orig){return function(idx,type){
+  const date=document.getElementById('att-dash-date').value, emp=employees[idx]; if(!date||!emp) return orig(idx,type);
+  const e=(emp.attendance||[]).find(a=>a.date===date);
+  if(type!=='halfday'&&type!=='late'){ if(e&&(e.type==='halfday'||e.type==='late')&&type!=='present'){ delete e.checkIn; } if(e){delete e.time; delete e.reason;} return orig(idx,type); }
+  hlCtx={idx,date,type}; const same=e&&e.type===type, n=new Date();
+  document.getElementById('hl-title').textContent=(type==='late'?'⏰ Late':'🌗 Half Day')+' — '+emp.name;
+  document.getElementById('hl-time').value=(same&&(e.time||e.checkIn))||String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  document.getElementById('hl-reason').value=(same&&e.reason)||'';
+  document.getElementById('hl-remove').style.display=same?'':'none'; openModal('hlModal'); };})(quickMarkAttendance);
+function saveHL(remove){ const {idx,date,type}=hlCtx, emp=employees[idx]; emp.attendance=emp.attendance||[];
+  const old=emp.attendance.find(a=>a.date===date); emp.attendance=emp.attendance.filter(a=>a!==old);
+  if(!remove){ const t=document.getElementById('hl-time').value; const e={...(old||{}),date,type,time:t,reason:document.getElementById('hl-reason').value.trim()};
+    ['lateMin','earlyMin','isLate','fine'].forEach(k=>delete e[k]);
+    if(type==='late'&&t) applyCheckInInfo(e,t); else delete e.checkIn;
+    emp.attendance.push(e); }
+  saveEmployees(); closeModal('hlModal'); renderAttendanceDashboard(); toast(emp.name+(remove?' — mark hata diya':' — save ho gaya'),'success'); }
+renderAttendanceDashboard=(function(orig){return function(){ orig(); const date=document.getElementById('att-dash-date').value;
+  const act=employees.filter(e=>e.status!=='terminated'&&e.status!=='resigned');
+  document.querySelectorAll('#att-dashboard-list > .accent-box').forEach((row,i)=>{ const a=((act[i]||{}).attendance||[]).find(x=>x.date===date);
+    if(a&&(a.type==='halfday'||a.type==='late')&&(a.time||a.reason)) row.insertAdjacentHTML('beforeend',`<div style="width:100%;font-size:11px;color:var(--text3)">🕒 ${a.time?fmtT12(a.time):'-'}${a.reason?' | 📝 '+escH(a.reason):''}</div>`); }); };})(renderAttendanceDashboard);
+
+/* Jumerat weekly bonus */
+let jmDate='';
+const jmIso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const jmAct=()=>employees.filter(e=>e.status!=='terminated'&&e.status!=='resigned');
+const jmGet=(e,d)=>(e.money||[]).find(m=>m.type==='weeklybonus'&&m.date===d);
+function jmRender(){ const mon=document.getElementById('jm-month'); if(!mon.value) mon.value=jmIso(new Date()).slice(0,7);
+  const [y,m]=mon.value.split('-').map(Number), th=[]; for(let d=1;d<=new Date(y,m,0).getDate();d++){ const x=new Date(y,m-1,d); if(x.getDay()===4) th.push(jmIso(x)); }
+  if(!th.includes(jmDate)) jmDate=th.filter(d=>d<=jmIso(new Date())).pop()||th[0];
+  document.getElementById('jm-days').innerHTML=th.map(d=>`<button class="btn btn-sm ${d===jmDate?'btn-green':''}" onclick="jmDate='${d}';jmRender()">Jumerat ${+d.slice(8)}${jmAct().some(e=>jmGet(e,d))?' ✔':''}</button>`).join('');
+  const act=jmAct(), saved=act.map(e=>jmGet(e,jmDate)).filter(Boolean);
+  const amt=document.getElementById('jm-amt'); amt.value=saved.length?saved[0].amount:(localStorage.getItem('sau_jm_amt')||500);
+  document.getElementById('jm-salary').checked=saved.length?!saved[0].paid:false;
+  document.getElementById('jm-list').innerHTML=act.map(e=>{ const a=(e.attendance||[]).find(x=>x.date===jmDate);
+    const on=saved.length?!!jmGet(e,jmDate):!(a&&(a.type==='absent'||a.type==='leave'));
+    return `<label class="accent-box" style="display:flex;gap:10px;margin-bottom:6px;cursor:pointer"><input type="checkbox" class="jm-ck" data-id="${escH(e.id)}" ${on?'checked':''}><b style="flex:1">${escH(e.name)}</b><span style="color:var(--text3);font-size:11px">${a?a.type:''}</span></label>`; }).join('')||'Pehle employee add karein';
+  const all=act.flatMap(e=>(e.money||[]).filter(x=>x.type==='weeklybonus'&&String(x.date).startsWith(mon.value)));
+  document.getElementById('jm-total').textContent=(saved.length?'Ye Jumerat saved hai. ':'Abhi save nahi hua. ')+'Is mahine ka total: '+all.reduce((s,x)=>s+(+x.amount||0),0); }
+function jmAll(v){ document.querySelectorAll('.jm-ck').forEach(c=>c.checked=v); }
+function jmSave(){ const amt=parseFloat(document.getElementById('jm-amt').value)||0; if(!amt){toast('Amount likhein','warning');return;}
+  const paid=!document.getElementById('jm-salary').checked, on=new Set([...document.querySelectorAll('.jm-ck:checked')].map(c=>c.dataset.id));
+  jmAct().forEach(e=>{ e.money=(e.money||[]).filter(x=>!(x.type==='weeklybonus'&&x.date===jmDate)); if(on.has(String(e.id))) e.money.push({date:jmDate,amount:amt,type:'weeklybonus',note:'Jumerat bonus',paid}); });
+  localStorage.setItem('sau_jm_amt',amt); saveEmployees(); jmRender(); toast(on.size+' workers × '+amt+' save ho gaya','success'); }
+
+/* Page layout: Jumerat card + one button for reports/settings */
+(function(){
+  const panel=document.getElementById('panel-employees'), cards=[...panel.querySelectorAll(':scope > .card')];
+  const find=t=>cards.find(c=>{const h=c.querySelector('.card-title'); return h&&h.textContent.includes(t);});
+  find('Daily Attendance').insertAdjacentHTML('afterend',`<div class="card"><div class="card-header"><div class="card-title">🎁 Jumerat Weekly Bonus</div></div>
+  <div class="form-row"><div class="form-group"><label>Month</label><input type="month" id="jm-month" onchange="jmRender()"></div><div class="form-group"><label>Har worker ka bonus</label><input type="number" id="jm-amt" list="jm-opts"><datalist id="jm-opts"><option value="500"><option value="1000"></datalist></div></div>
+  <div class="flex-gap" id="jm-days" style="flex-wrap:wrap;margin-bottom:8px"></div>
+  <div class="flex-gap" style="margin-bottom:8px"><button class="btn btn-sm" onclick="jmAll(true)">☑️ Sab tick</button><button class="btn btn-sm" onclick="jmAll(false)">⬜ Sab untick</button></div>
+  <div id="jm-list"></div>
+  <label style="display:block;font-size:12px;margin:8px 0"><input type="checkbox" id="jm-salary"> Cash nahi diya, salary slip mein jama karo</label>
+  <button class="btn btn-green btn-sm" onclick="jmSave()">💾 OK / Save</button> <span id="jm-total" style="font-size:12px;color:var(--text3)"></span></div>`);
+  const items=[['Attendance, Duty Time','⚙️ Duty Time & Fine Settings'],['Time Record','🕒 Time Record Reports'],['Monthly Fine','💸 Monthly Fine Report'],['Salary Slips','🧾 Salary Slips'],['Birthdays','🎂 Birthdays'],['Document Expiry','📄 Document Expiry']].map(([k,l])=>[find(k),l]).filter(x=>x[0]);
+  const body=document.getElementById('tools-body'), menu=document.getElementById('tools-menu');
+  items.forEach(([c,l],i)=>{ c.style.display='none'; body.appendChild(c); const b=document.createElement('button'); b.className='btn btn-sm'; b.textContent=l;
+    b.onclick=()=>{ items.forEach(([x],j)=>x.style.display=j===i?'':'none'); [...menu.children].forEach(n=>n.classList.toggle('btn-neon',n===b)); }; menu.appendChild(b); });
+  panel.insertAdjacentHTML('afterbegin',`<div class="card"><button class="btn btn-neon" onclick="openModal('toolsModal')">🧰 Reports & Settings</button></div>`);
+  jmRender();
+  new MutationObserver(()=>{ if(panel.classList.contains('active')) jmRender(); }).observe(panel,{attributes:true,attributeFilter:['class']});
+})();
 </script>
 </body></html>
