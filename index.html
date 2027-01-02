@@ -1361,6 +1361,12 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
   <!-- 3. Purchase -->
   <div class="card">
     <div class="card-header"><div class="card-title" id="fbs-p-title">🛒 Purchase</div></div>
+    <div class="flex-gap" style="margin-bottom:10px;">
+      <input type="file" id="fbs-imp-file" accept="application/pdf" style="display:none;" onchange="fbsImpFile(this)">
+      <button class="btn btn-purple btn-sm" onclick="fbsEl('fbs-imp-file').click()">📥 Import PDF (Annex-A)</button>
+      <button class="btn btn-green btn-sm" onclick="fbsImpExcel()">📊 Purchase Excel</button>
+    </div>
+    <div id="fbs-imp-box" style="margin-bottom:14px;"></div>
     <div id="fbs-p-lock" class="fbs-box fbs-warnbox" style="display:none;">🔒 Ye mahina saved hai. Purchase badalne ke liye upar "Edit (Unlock) Month" dabayein.</div>
     <div class="flex-gap" style="align-items:flex-end;">
       <div style="position:relative;"><label>HS Code (likhein, list se chunein)</label>
@@ -17762,7 +17768,7 @@ function fbsAddPurchase(){
   const date=fbsEl('fbs-p-date').value, note=(fbsEl('fbs-p-note').value||'').trim();
   if(qty<=0){ toast('Qty likhein','warning'); return; }
   if(amt<=0){ toast('Amount likhein','warning'); return; }
-  if(!date||date.slice(0,7)!==m){ toast('Date '+fbsMonthLabel(m)+' ke andar ki honi chahiye','warning'); return; }
+  if(!date||(date.slice(0,7)!==m&&!(fbsUi.editPur&&(fbsData.purchases.find(x=>x.id===fbsUi.editPur)||{}).imp))){ toast('Date '+fbsMonthLabel(m)+' ke andar ki honi chahiye','warning'); return; }
   if(fbsUi.editPur){
     const p=fbsData.purchases.find(x=>x.id===fbsUi.editPur);
     if(p){ p.itemId=id; p.qty=qty; p.amt=amt; p.date=date; p.note=note; }
@@ -34759,5 +34765,133 @@ applyRestoredBackupData=(function(o){return async function(data){
   const have={}; sauWalk({a:sauCloudRaw(),b:sauExtra()},s=>{ if(!s.includes(';sauref=')) have[sauHash(s)]=s; return s; });
   const d=sauWalk(data,s=>{ const m=s.match(/;sauref=(\w+);/); return m&&have[m[1]]?have[m[1]]:s; });
   const r=await o.call(this,d); Object.entries(d.extraStore||{}).forEach(([k,v])=>{ if(SAU_EXTRA.includes(k)) sauSetExtra(k,v); }); return r; };})(applyRestoredBackupData);
+</script>
+<script>
+// ===== FBR Stock: Annex-A PDF import (v140) =====
+var fbsImpHs={Saved:false,Unsaved:false};
+var fbsMon=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function fbsImpDate(d){ const p=String(d||'').split('-'); return p.length===3?p[2]+'-'+fbsMon[+p[1]-1]+'-'+p[0].slice(2):''; }
+async function fbsImpParse(buf){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc=await pdfjsLib.getDocument({data:buf}).promise, rows=[]; let month='';
+  for(let n=1;n<=doc.numPages;n++){
+    const pg=await doc.getPage(n), v=pg.getViewport({scale:1}), k=1910/v.width;
+    const it=(await pg.getTextContent()).items.filter(i=>i.str.trim()).map(i=>{const m=pdfjsLib.Util.transform(v.transform,i.transform);return {x:m[4]*k,y:m[5]*k,s:i.str.trim()};});
+    const tp=it.map(i=>i.s).join(' ').match(/01-([A-Z][a-z]{2})-(\d{4})\s*\//);
+    if(tp&&!month) month=tp[2]+'-'+fbsPad(fbsMon.indexOf(tp[1])+1);
+    it.filter(i=>i.x<30&&/^\d+$/.test(i.s)).forEach(sr=>{
+      const band=it.filter(i=>Math.abs(i.y-sr.y)<22).sort((a,b)=>a.y-b.y||a.x-b.x);
+      const c=(a,b,j)=>band.filter(i=>i.x>=a&&i.x<b).map(i=>i.s).join(j===undefined?' ':j);
+      const num=s=>fbsNum(s.replace(/,/g,''));
+      const dm=c(795,860,'').match(/(\d{2})-([A-Za-z]{3})-(\d{4})/); if(!dm) return;
+      const u=c(1200,1262);
+      rows.push({date:dm[3]+'-'+fbsPad(fbsMon.indexOf(dm[2])+1)+'-'+dm[1], inv:c(725,795,'').replace(/\s/g,''),
+        supplier:c(455,582).replace(/- /g,'-'), reg:c(345,455,''), ptype:c(995,1078).replace(/SRO\.297.*/,'SRO.297(I)/2023'),
+        hs:fbsHsFmt(c(860,930,'')), qty:num(c(1135,1200,'')), uom:u, rate:num(c(1085,1135,'')),
+        value:num(c(1255,1335,'')), pdfTax:num(c(1335,1425,''))});
+    });
+  }
+  return {month:month, rows:rows};
+}
+function fbsImpKey(r){ return [r.inv,r.hs,r.rate,r.qty,r.value].join('|'); }
+async function fbsImpFile(inp){
+  const f=inp.files[0]; inp.value=''; if(!f) return;
+  try{
+    const res=await fbsImpParse(new Uint8Array(await f.arrayBuffer()));
+    if(!res.rows.length||!res.month){ toast('Is PDF se Annex-A ka data nahi mila','warning'); return; }
+    const pend=fbsData.pdfPending=fbsData.pdfPending||{};
+    const have={};
+    const old=fbsData.purchases.filter(p=>p.imp).map(p=>p.imp).concat(...Object.values(pend));
+    old.forEach(r=>{ const k=fbsImpKey(r); have[k]=(have[k]||0)+1; });
+    let add=0,dup=0;
+    res.rows.forEach(r=>{ const k=fbsImpKey(r); if(have[k]>0){ have[k]--; dup++; return; } r.id=fbsUid(); (pend[res.month]=pend[res.month]||[]).push(r); add++; });
+    saveFbsData(); fbsSetMonth(res.month); renderFbsTab();
+    const t=res.rows.reduce((s,r)=>s+r.value,0), x=res.rows.reduce((s,r)=>s+r.pdfTax,0);
+    alert(fbsMonthLabel(res.month)+' PDF\nRows: '+res.rows.length+'\nValue: '+fbsFmtAmt(t)+'\nSales Tax (PDF): '+fbsFmtAmt(x)+'\nNayi: '+add+', pehle se mojood: '+dup+'\nPDF ke aakhri safhe ke total se milayein.');
+  }catch(e){ console.error(e); toast('PDF read nahi hui: '+e.message,'warning'); }
+}
+function fbsImpLocked(m){ if(fbsData.months[m]&&fbsData.months[m].saved){ toast('Mahina saved hai — pehle Edit (Unlock) karein','warning'); return true; } return false; }
+function fbsImpItem(r,m){
+  const uom=/number|piece/i.test(r.uom)?'Nos, Pcs':r.uom;
+  const c=fbsData.master.filter(x=>fbsHsDigits(x.hs)===fbsHsDigits(r.hs)&&fbsNum(x.tax)===r.rate);
+  let it=c.find(x=>fbsUomKey(x.uom)===fbsUomKey(uom))||c[0];
+  if(!it){ it={id:fbsUid(),hs:r.hs,uom:uom,tax:r.rate,startMonth:m,openQty:0,openAmt:0,addedAt:Date.now()}; fbsData.master.push(it); }
+  else if(fbsStartOf(it)>m) it.startMonth=m;
+  return it;
+}
+function fbsImpSave(){
+  const m=fbsUi.month; if(fbsImpLocked(m)) return;
+  const ids=[...document.querySelectorAll('.fbs-imp-ck:checked')].map(e=>e.value);
+  if(!ids.length){ toast('Koi line select karein','warning'); return; }
+  const pend=(fbsData.pdfPending||{})[m]||[];
+  pend.filter(r=>ids.includes(r.id)).forEach(r=>{
+    fbsData.purchases.push({id:fbsUid(),itemId:fbsImpItem(r,m).id,month:m,date:r.date,qty:r.qty,amt:r.value,note:r.supplier+' / '+r.inv,ts:Date.now(),imp:r});
+  });
+  fbsData.pdfPending[m]=pend.filter(r=>!ids.includes(r.id));
+  fbsAudit('create','PDF purchase saved: '+ids.length+' lines'); fbsUi.check=null;
+  saveFbsData(); renderFbsTab(); toast(ids.length+' lines save ho gayin','success');
+}
+function fbsImpUnsave(pid){
+  const m=fbsUi.month; if(fbsImpLocked(m)) return;
+  const p=fbsData.purchases.find(x=>x.id===pid); if(!p) return;
+  fbsData.pdfPending=fbsData.pdfPending||{};
+  (fbsData.pdfPending[m]=fbsData.pdfPending[m]||[]).push(Object.assign({},p.imp,{date:p.date,qty:p.qty,value:p.amt}));
+  fbsData.purchases=fbsData.purchases.filter(x=>x.id!==pid); fbsUi.check=null; saveFbsData(); renderFbsTab();
+}
+function fbsImpDel(id){
+  const m=fbsUi.month; if(!confirm('Ye unsaved line hata doon?')) return;
+  fbsData.pdfPending[m]=fbsData.pdfPending[m].filter(r=>r.id!==id); saveFbsData(); renderFbsTab();
+}
+function fbsImpRows(kind){
+  const m=fbsUi.month;
+  const a=kind==='Saved'
+    ? fbsData.purchases.filter(p=>p.imp&&p.month===m).map(p=>{ const i=fbsData.master.find(x=>x.id===p.itemId)||{}; return Object.assign({},p.imp,{pid:p.id,date:p.date,qty:p.qty,value:p.amt,hs:i.hs||p.imp.hs,rate:i.tax!==undefined?fbsNum(i.tax):p.imp.rate}); })
+    : ((fbsData.pdfPending||{})[m]||[]).slice();
+  a.forEach(r=>{ r.tax=Math.round(r.value*r.rate)/100; r.total=r.value+r.tax; r.desc=(r.hs.startsWith('8544')?'Cables':'Lights')+' ('+r.hs+')'; });
+  return a.sort((x,y)=>x.date.localeCompare(y.date)||x.inv.localeCompare(y.inv,undefined,{numeric:true}));
+}
+function fbsImpSum(a){ return a.reduce((s,r)=>({qty:s.qty+r.qty,value:s.value+r.value,tax:s.tax+r.tax,total:s.total+r.total}),{qty:0,value:0,tax:0,total:0}); }
+function fbsImpGroups(a){
+  const g={}; a.forEach(r=>{ (g[r.hs]=g[r.hs]||[]).push(r); });
+  const out=[];
+  Object.keys(g).sort().forEach(hs=>{
+    out.push(Object.assign({hs:hs,rate:'Total',n:g[hs].length},fbsImpSum(g[hs])));
+    const rates=[...new Set(g[hs].map(r=>r.rate))];
+    if(rates.length>1) rates.forEach(t=>{ const s=g[hs].filter(r=>r.rate===t); out.push(Object.assign({hs:'↳ '+hs,rate:t+'%',n:s.length},fbsImpSum(s))); });
+  });
+  return out;
+}
+var fbsImpHead=['SR.#','DATE','INV#','SUPPLIER NAME','G.S.T REG #','PURCHASE','DESCRIPTION','QTY','UOM','VALUE','SALES TAX','VALUE'];
+function fbsImpCells(r,i){ return [i+1,fbsImpDate(r.date),r.inv,r.supplier,r.reg,r.ptype,r.desc,r.qty,r.uom,r.value,r.tax,r.total]; }
+function fbsImpTable(head,body){ return '<div style="overflow:auto;max-height:460px;"><table style="width:100%;font-size:12px;border-collapse:collapse;white-space:nowrap;"><thead><tr>'+head.map(h=>'<th style="padding:5px 8px;text-align:left;">'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr style="border-top:1px solid rgba(128,128,128,.3);">'+r.map(c=>'<td style="padding:4px 8px;">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'; }
+function fbsImpRender(){
+  const box=fbsEl('fbs-imp-box'); if(!box||!fbsData) return;
+  box.innerHTML=['Unsaved','Saved'].map(kind=>{
+    const a=fbsImpRows(kind); if(!a.length) return '';
+    const s=fbsImpSum(a), un=kind==='Unsaved', f=fbsFmtAmt;
+    const body=a.map((r,i)=>{ const c=fbsImpCells(r,i).map((v,j)=>j>8?f(v):j===7?fbsFmtQty(v):fbsEsc(v));
+      c.unshift(un?'<input type="checkbox" class="fbs-imp-ck" value="'+r.id+'" checked>':'✅');
+      c.push('<button class="btn btn-sm '+(un?'btn-red" onclick="fbsImpDel(\''+r.id+'\')">🗑':'btn-yellow" onclick="fbsImpUnsave(\''+r.pid+'\')">↩ Unsave')+'</button>'); return c; });
+    body.push(['','','','','','','','<b>TOTAL</b>','<b>'+fbsFmtQty(s.qty)+'</b>','','<b>'+f(s.value)+'</b>','<b>'+f(s.tax)+'</b>','<b>'+f(s.total)+'</b>','']);
+    let h='<h4 style="margin:14px 0 6px;">'+(un?'⏳ Unsaved':'✅ Saved')+' — '+a.length+' lines | Value '+f(s.value)+' | GST '+f(s.tax)+' | Total '+f(s.total)+'</h4><div class="flex-gap">'
+      +(un?'<button class="btn btn-green btn-sm" onclick="fbsImpSave()">💾 Save Selected</button>':'')
+      +'<button class="btn btn-purple btn-sm" onclick="fbsImpHs.'+kind+'=!fbsImpHs.'+kind+';fbsImpRender()">📋 HS Code List</button></div>';
+    if(fbsImpHs[kind]) h+=fbsImpTable(['HS CODE','RATE','LINES','QTY','AMOUNT','GST','TOTAL (GST ke saath)'],fbsImpGroups(a).map(g=>[g.hs,g.rate,g.n,fbsFmtQty(g.qty),f(g.value),f(g.tax),f(g.total)]));
+    return h+fbsImpTable(['✔'].concat(fbsImpHead,''),body);
+  }).join('');
+}
+function fbsImpExcel(){
+  const wb=XLSX.utils.book_new(); let n=0;
+  ['Saved','Unsaved'].forEach(kind=>{
+    const a=fbsImpRows(kind); if(!a.length) return; n++;
+    const s=fbsImpSum(a);
+    const add=(name,d)=>{ const ws=XLSX.utils.aoa_to_sheet(d); ws['!cols']=d[0].map((h,j)=>({wch:Math.min(45,Math.max(...d.map(r=>String(r[j]==null?'':r[j]).length))+2)})); XLSX.utils.book_append_sheet(wb,ws,name); };
+    add(kind+' Purchase',[fbsImpHead].concat(a.map(fbsImpCells),[['','','','','','','TOTAL',s.qty,'',s.value,s.tax,s.total]]));
+    add(kind+' HS List',[['HS CODE','RATE','LINES','QTY','AMOUNT','GST','TOTAL']].concat(fbsImpGroups(a).map(g=>[g.hs,g.rate,g.n,g.qty,g.value,g.tax,g.total])));
+  });
+  if(!n){ toast('Is mahine ka koi PDF data nahi','warning'); return; }
+  XLSX.writeFile(wb,'Purchase_'+fbsUi.month+'.xlsx');
+}
+(function(){ const o=window.renderFbsTab; window.renderFbsTab=function(){ const r=o.apply(this,arguments); fbsImpRender(); return r; }; })();
 </script>
 </body></html>
