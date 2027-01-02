@@ -10896,6 +10896,54 @@ function lgSetPendingOpt(key, val){
 function renderLedgerPartyList(){
   populatePartyList();
 }
+// ==================== v138: BILL-WISE CUTTING + CHEQUE DETAIL ====================
+function lgBillBase(bills){ return bills.reduce((s,l)=>s+(_ledTaxInfo(l).base||0),0); }
+// Cutting % GST ke baghair (base) amount par; agar poore bill par 5.5/.25 bane to wo bhi pehchano
+function lgCutLabel(ded, base, total){
+  for(const [amt,note] of [[base,''],[total,' (GST samet bill par)']]){
+    if(!(amt>0)) continue; const p=ded/amt*100;
+    if(Math.abs(p-5.5)<=0.06) return '5.5% cutting'+note;
+    if(Math.abs(p-0.25)<=0.02) return '0.25% cutting'+note;
+  }
+  return base>0 ? (ded/base*100).toFixed(2)+'% cutting' : 'Cutting';
+}
+function lgBillPayInfo(inv, allEntries){
+  inv=String(inv||'').trim();
+  const list=s=>String(s||'').split(',').map(x=>x.trim()).filter(Boolean);
+  const billsOf=no=>allEntries.filter(l=>l.type==='bill' && String(l.invNo||'').trim()===no);
+  const sum=a=>a.reduce((s,l)=>s+(l.amount||0),0);
+  const bills=billsOf(inv), total=sum(bills), base=lgBillBase(bills);
+  const pays=[];
+  allEntries.filter(l=>l.type==='payment').map(l=>l._orig||l).forEach(l=>{
+    const invs=list(l.invNo); if(!invs.includes(inv)) return;
+    const a=(l.allocations||[]).find(x=>String(x.invNo).trim()===inv);
+    let amt,ded,dn,hold,shared=false;
+    if(l.allocations && l.allocations.length){
+      if(!a) return; amt=a.amount||0; ded=a.deduction||0; dn=a.dn||0;
+    } else {
+      const all=invs.reduce((s,no)=>s+sum(billsOf(no)),0);
+      const w= invs.length===1 ? 1 : (all>0 ? total/all : 1/invs.length);
+      dn=(l.debitNoteAmt||0)*w; ded=Math.max(0,(l.deduction||0)*w-dn);
+      amt=((l.amount||0)-(l.freight||0))*w; shared=invs.length>1;
+    }
+    hold=(l.gstHoldDetails||[]).filter(d=>String(d.invNo).trim()===inv).reduce((s,d)=>s+(d.amount||0),0);
+    const ch=(typeof cheques!=='undefined' && cheques.find(c=>c.chequeNo===l.refNo && (!c.party||c.party===l.partyName)))||{};
+    const mode={cash:'Cash',cheque:'Cheque',bank_transfer:'Bank Transfer',online:'Online',other:'Other'}[l.paymode||ch.paymode]||'';
+    const status={cleared:'Cleared',pending:'Pending',bounced:'BOUNCED'}[l.status||ch.status]||'';
+    pays.push({date:l.date, ref:l.refNo||'-', mode, bank:l.bankName||ch.bankName||'', status, chqTotal:l.amount||0, bills:invs.length, amt, ded, dn, hold, shared});
+  });
+  const t=k=>pays.reduce((s,r)=>s+r[k],0);
+  const paid=t('amt')+t('ded')+t('dn'), ded=t('ded'), dn=t('dn'), hold=t('hold');
+  const cut = ded>0.5 ? lgCutLabel(ded,base,total)
+    : (!pays.length ? '' : (hold>0.5||dn>0.5 ? 'Koi tax cutting nahi' : (paid>=total-0.5 ? 'FULL PAYMENT (koi cutting nahi)' : 'Part payment (koi cutting nahi)')));
+  return {total, base, pays, paid, ded, dn, hold, cut, due:Math.max(0,total-paid)};
+}
+function lgBillPayHtml(inv, allEntries){
+  const i=lgBillPayInfo(inv, allEntries); if(!i.pays.length) return '';
+  const head=`✂️ <strong>${i.cut}</strong>${i.ded>0.5?': '+fmt(i.ded):''}${i.hold>0.5?' | GST Hold '+fmt(i.hold):''}${i.dn>0.5?' | Debit Note '+fmt(i.dn):''}${i.due>0.5?' | Baaqi '+fmt(i.due):''}`;
+  const rows=i.pays.map(r=>`<div style="margin-top:2px;">🏦 ${_lgEsc(r.mode||'Ref')} <strong>${_lgEsc(r.ref)}</strong> · ${fmtDate(r.date)}${r.bank?' · '+_lgEsc(r.bank):''}${r.status?' · '+r.status:''}<br>Is bill ke: <strong>${fmt(r.amt)}</strong> (kul raqam ${fmt(r.chqTotal)}${r.bills>1?', '+r.bills+' bills'+(r.shared?' - hissa andazan':''):''})</div>`).join('');
+  return `<div style="font-size:10px;margin-top:3px;border-top:1px dashed var(--text3);padding-top:3px;"><div style="color:var(--neon5);">${head}</div>${rows}</div>`;
+}
 function renderLedger(){
   const _pdcQuick = document.getElementById('ledgerPendingDcQuick'); if(_pdcQuick) _pdcQuick.checked = !!settings.ledgerShowPendingDC;
   const _cxQuick = document.getElementById('ledgerCancelledQuick'); if(_cxQuick) _cxQuick.checked = !!settings.ledgerShowCancelledDC;
@@ -11089,8 +11137,8 @@ function renderLedger(){
       const _dnE = e.debitNoteAmt||0, _dedOnlyE = Math.max(0, ded-_dnE);
       if(_dnE>0.5) descCell += `<div style="font-size:10px;color:#1fbf75;">📝 Debit Note ${fmt(_dnE)} adjust hua — ${fmt(e.amount)} received${paymodeLabel?' via '+paymodeLabel:''}</div>`;
       if(_dedOnlyE>0.5 && base>0){
-        const pct=(_dedOnlyE/base*100);
-        descCell += `<div style="font-size:10px;color:var(--neon5);">✂️ ${pct.toFixed(2)}% cut (${fmt(_dedOnlyE)}) — ${fmt(e.amount)} received${paymodeLabel?' via '+paymodeLabel:''}</div>`;
+        const _bb=lgBillBase(scopeAll.filter(l=>l.type==='bill'&&invoicesOfE.includes(String(l.invNo||'').trim())));
+        descCell += `<div style="font-size:10px;color:var(--neon5);">✂️ ${lgCutLabel(_dedOnlyE,_bb,base)} (${fmt(_dedOnlyE)}) — ${fmt(e.amount)} received${paymodeLabel?' via '+paymodeLabel:''}</div>`;
       } else if(_dnE>0.5){
         // debit note already explained above
       } else if(base>0){
@@ -11110,6 +11158,7 @@ function renderLedger(){
       const byMap={sender:'Sender (Hum)',receiver:'Receiver (Party)',topay:'To-Pay'};
       descCell += `<div style="font-size:10px;color:var(--neon2);">🚚 DC Freight: ${fmt(e.dcFreight)}${e.freightBy?' ('+(byMap[e.freightBy]||e.freightBy)+')':''} <span style="color:var(--text3);">— bill mein shaamil nahi</span></div>`;
     }
+    if(e.type==='bill' && e.invNo) descCell += lgBillPayHtml(e.invNo, scopeAll);
     descCell += lgRowTags(e, sel); // party / unit tags for combined + unit-wise views
     const paidAmt = (e.type==='bill' && e.invNo) ? (paidAmountMap[String(e.invNo).trim()]||0) : 0;
     let invCell = e.invNo||'-';
@@ -12794,8 +12843,9 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
       l.allocations.forEach(a=>{ paidAmountMap[a.invNo]=(paidAmountMap[a.invNo]||0)+(a.amount||0)+(a.deduction||0)+(a.dn||0); });
     } else {
       // Freight inside the cheque never settled a bill, so strip it before sharing out.
-      const net=(l.amount||0)+(l.deduction||0)-(l.freight||0), share=net/invoicesOfL.length;
-      invoicesOfL.forEach(no=>{ paidAmountMap[no]=(paidAmountMap[no]||0)+share; });
+      const net=(l.amount||0)+(l.deduction||0)-(l.freight||0);
+      const amts=invoicesOfL.map(no=>built.entries.filter(b=>b.type==='bill'&&String(b.invNo||'').trim()===no).reduce((s,b)=>s+(b.amount||0),0)), tot=amts.reduce((s,x)=>s+x,0);
+      invoicesOfL.forEach((no,k)=>{ paidAmountMap[no]=(paidAmountMap[no]||0)+(tot>0?net*amts[k]/tot:net/invoicesOfL.length); });
     }
   });
   const statusLabel={cleared:'Cleared',pending:'Pending',bounced:'BOUNCED'};
@@ -12832,6 +12882,10 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
     if(e.type==='payment' && _ledBillLines(e).length) desc += (desc?' | ':'')+_ledBillLines(e).join(' | ');
     if(e.type==='payment' && e.gstHold>0.5) desc += (desc?' | ':'')+'GST Hold: '+fmt(e.gstHold)+' (Bill '+(e.gstHoldDetails||[]).map(d=>'#'+d.invNo).join(', ')+') - party ne GST nahi di';
     if(isDebit && e.dcFreight>0.5) desc += (desc?' | ':'')+'DC Freight: '+fmt(e.dcFreight)+' (not in bill)';
+    if(isDebit && e.invNo){
+      const i=lgBillPayInfo(e.invNo, built.entries);
+      if(i.pays.length) desc += ' | '+i.cut+(i.ded>0.5?': '+fmt(i.ded):'')+' | '+i.pays.map(r=>(r.mode||'Ref')+' '+r.ref+' ('+fmtDate(r.date)+(r.bank?', '+r.bank:'')+')').join(', ');
+    }
     desc += lgPdfTags(e, sel);
     let invCell = e.invNo||'-';
     if(e.type==='bill' && e.invNo){
@@ -12869,6 +12923,26 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
   const outstanding = obTotal+totalBills-totalPaid-totalDed+totalFreight;
   // v89: alag-alag summary — Debit / Credit / Deduction / Freight / GST pending / DC pending, phir 2 totals
   const pendSum = pendForSum.reduce((t,x)=>t+(x.amount||0),0);
+  { const rows=[], done=new Set();
+    entries.filter(e=>e.type==='bill'&&e.invNo).forEach(e=>{
+      const no=String(e.invNo).trim(); if(done.has(no)) return; done.add(no);
+      const i=lgBillPayInfo(no, built.entries);
+      i.pays.forEach((r,n)=>rows.push([n?'':no, n?'':fmt(i.total),
+        n?'':i.cut+(i.ded>0.5?'\n'+fmt(i.ded):'')+(i.dn>0.5?'\nDebit Note '+fmt(i.dn):''),
+        r.hold>0.5?fmt(r.hold):'', fmt(r.amt),
+        (r.mode?r.mode+' ':'')+r.ref+'\n'+fmtDate(r.date)+(r.bank?'\n'+r.bank:''),
+        fmt(r.chqTotal)+(r.bills>1?'\n'+r.bills+' bills'+(r.shared?' (hissa andazan)':''):''),
+        r.status||'-', n?'':(i.due>0.5?fmt(i.due):'Paid')]));
+    });
+    if(rows.length){
+      if(fy>240){ doc.addPage(); fy=15; }
+      doc.setFontSize(11); doc.setFont(undefined,'bold'); doc.text('Bill-wise Cutting & Cheque Details',14,fy); doc.setFont(undefined,'normal');
+      doc.autoTable({ startY:fy+3, head:[['Invoice','Bill Amount','Cutting','GST Hold','Received (this bill)','Cheque / Ref, Date, Bank','Cheque Total','Status','Baaqi']], body:rows,
+        theme:'grid', styles:{fontSize:7,cellPadding:1.2,overflow:'linebreak'}, headStyles:{fillColor:[20,20,40]},
+        columnStyles:{1:{halign:'right'},3:{halign:'right'},4:{halign:'right'},6:{halign:'right'},8:{halign:'right'}}, margin:{left:10,right:10} });
+      fy=doc.lastAutoTable.finalY+8;
+    }
+  }
   const sumRows = [];
   if(Math.abs(obTotal)>0.5) sumRows.push(['Previous Balance (Opening)', fmt(Math.abs(obTotal))+(obTotal<0?' CR':' DR')]);
   sumRows.push(['Total Debit (Bills: '+entries.filter(e=>e.type==='bill').length+')', fmt(totalBills)]);
