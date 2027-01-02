@@ -10903,6 +10903,7 @@ function renderLedger(){
     document.getElementById('ledger-summary').innerHTML='';
     { const _p=document.getElementById('ledger-unit-panel'); if(_p){ _p.style.display='none'; _p.innerHTML=''; } }
     lgRenderScopeNote(null, '', null);
+    { const _b=document.getElementById('ledgerBillStatusBar'); if(_b) _b.style.display='none'; }
     lgUpdateSearchInfo(null);
     if(obInput) obInput.value='';
     if(obDateInput) obDateInput.value='';
@@ -11167,6 +11168,7 @@ function renderLedger(){
   cxlBar.innerHTML = cxlRows.length ? `<strong style="color:var(--neon3);">❌ ${cxlRows.length} DC(s) cancel / reject — Total ${cur} ${fmt(cxlRows.reduce((t,x)=>t+(x.amount||0),0))}</strong> <span style="color:var(--text3);">(har ek ke next row mein auto rejection minus — Balance mein koi asar nahi)</span><div style="color:var(--text2);margin-top:3px;">${cxlRows.map(r=>`DC ${_lgEsc(r.dcNo)} ${r._partialRej?'(partial)':'(cancelled)'} <span style="color:var(--text3);">(${fmt(r.amount)})</span>`).join(' &nbsp;|&nbsp; ')}</div>` : '';
   filterWarnEl.textContent = filtersActive ? '⚠️ Search/Type/Payment Mode/Amount/Tick filter active — running Balance column reflects only the filtered rows, not the full account.' : '';
   window._lgLastView = {shown: entries, all: built.entries, q: searchRaw, field: searchField};
+  lgScreenPending(lgPendingBills(sel, unitVal, an, from, to));
   lgUpdateSearchInfo(window._lgLastView);
   // Freight recovered through payments was never billed, so it is added back on
   // the charge side — otherwise Outstanding would understate what the party owes.
@@ -12642,6 +12644,93 @@ function generateHSCodePDF(){
   closeModal('hsReportPdfModal');
   toast('HS Code Report PDF generated','success');
 }
+// ===== v135: Bill-wise pending detail (GST Hold + short payment) =====
+function lgBillStatus(list){
+  const B={}, key=v=>String(v||'').trim(), list_inv=v=>String(v||'').split(',').map(key).filter(Boolean);
+  list.forEach(e=>{ const no=key(e.invNo); if(e.type!=='bill'||!no) return;
+    const b=B[no]||(B[no]={no,date:e.date,total:0,cash:0,ded:0,hold:0,chq:0,tax:0,bounced:false,parties:new Set()});
+    b.total+=e.amount||0; b.parties.add(e.partyName); });
+  list.forEach(l=>{
+    if(l.type==='bill') return;
+    const invs=list_inv(l.invNo), al=l.allocations||[];
+    const sum=invs.reduce((t,n)=>t+(B[n]?B[n].total:0),0);
+    invs.forEach(no=>{ const b=B[no]; if(!b) return;
+      if(l.status==='bounced'){ b.bounced=true; return; }
+      const r=invs.length>1?(sum>0?b.total/sum:1/invs.length):1;
+      let cash=0, ded=0;
+      if(al.length) al.filter(a=>key(a.invNo)===no).forEach(a=>{ cash+=a.amount||0; ded+=(a.deduction||0)+(a.dn||0); });
+      else if(l.type==='payment'){ cash=((l.amount||0)-(l.freight||0))*r; ded=(l.deduction||0)*r; }
+      else ded=(l.amount||0)*r;
+      b.cash+=cash; b.ded+=ded; if(l.status==='pending') b.chq+=cash;
+      if(l.gstHold>0) (l.gstHoldDetails||[]).forEach(d=>{ if(key(d.invNo)===no) b.hold+=d.amount||0; });
+    });
+  });
+  db.forEach(r=>{ const b=B[key(r.invNo)]; if(b&&!r.cancelled&&b.parties.has(r.partyName)) b.tax+=getDCTotal(r)-getDCBasic(r); });
+  return Object.values(B).map(b=>{
+    b.due=Math.max(0,b.total-b.cash-b.ded);
+    b.gst=Math.min(b.hold,b.due); b.short=b.due-b.gst;
+    const why=[];
+    if(b.gst>1) why.push('GST '+fmt(b.gst)+' hold par hai (party ne GST abhi nahi di)');
+    if(b.short>1){
+      if(b.cash+b.ded<=1) why.push((b.bounced?'Cheque bounce hua. ':'')+'Payment '+fmt(b.short)+' abhi nahi aayi');
+      else if(!b.hold&&b.tax>1&&Math.abs(b.short-b.tax)<=2) why.push('Sirf GST '+fmt(b.short)+' baqi hai');
+      else why.push('GST ke ilawa '+fmt(b.short)+' payment kam mili');
+    }
+    if(b.hold-b.gst>1) why.push('Hold GST mein se '+fmt(b.hold-b.gst)+' mil chuki');
+    if(b.chq>1) why.push(fmt(b.chq)+' ka cheque clear hona baqi');
+    b.why=why.join('; ');
+    return b;
+  }).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||a.no.localeCompare(b.no,undefined,{numeric:true}));
+}
+// Ledger view / PDF ke liye: sirf pending bills. Unit view mein us unit ka hissa.
+function lgPendingBills(sel, unitVal, an, from, to){
+  let rows=lgBillStatus(lgBuildEntries(sel,'',an).entries);
+  if(unitVal){
+    const share={};
+    lgBuildEntries(sel,unitVal,an).entries.forEach(e=>{ const n=String(e.invNo||'').trim(); if(e.type==='bill'&&n) share[n]=(share[n]||0)+(e.amount||0); });
+    rows=rows.filter(b=>share[b.no]).map(b=>{
+      const f=b.total>0?share[b.no]/b.total:1, c={...b};
+      ['total','cash','ded','due','gst','short'].forEach(k=>c[k]=b[k]*f);
+      if(f<0.9999) c.why='Is unit ka hissa. Poori invoice: '+b.why;
+      return c;
+    });
+  }
+  return rows.filter(b=>b.due>1&&(!from||b.date>=from)&&(!to||b.date<=to));
+}
+const LG_BS_HEAD=['Invoice #','Date','Total Bill','Received','Deduction / DN','GST Hold','Short / Unpaid','Total Pending','Kyun pending hai'];
+function lgBillStatusBody(rows){
+  const body=rows.map(b=>[b.no,fmtDate(b.date),fmt(b.total),fmt(b.cash),fmt(b.ded),fmt(b.gst),fmt(b.short),fmt(b.due),b.why]);
+  const t=k=>fmt(rows.reduce((a,b)=>a+b[k],0));
+  body.push(['TOTAL ('+rows.length+')','',t('total'),t('cash'),t('ded'),t('gst'),t('short'),t('due'),'']);
+  return body;
+}
+function lgPendingBoxes(rows){
+  const t=k=>fmt(rows.reduce((a,b)=>a+b[k],0));
+  return '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">'+[['🟠 GST Hold',t('gst'),'#e67e22'],['🔴 Short / Unpaid Payment',t('short'),'#e74c3c'],['📌 Total Pending',t('due'),'#3498db']].map(x=>`<div style="flex:1;min-width:130px;border:2px solid ${x[2]};border-radius:8px;padding:6px 10px;"><div style="font-size:11px;">${x[0]}</div><div style="font-size:17px;font-weight:800;color:${x[2]};">${x[1]}</div></div>`).join('')+'</div>';
+}
+function lgScreenPending(rows){
+  let el=document.getElementById('ledgerBillStatusBar');
+  if(!el){
+    el=document.createElement('div'); el.id='ledgerBillStatusBar';
+    el.style.cssText='font-size:11px;border:1px solid #e67e22;border-radius:8px;padding:8px 10px;margin:0 0 8px;max-height:320px;overflow:auto;';
+    const t=document.getElementById('ledgerTbody').closest('table'); t.parentElement.insertBefore(el,t);
+  }
+  el.style.display=rows.length?'':'none';
+  el.innerHTML=rows.length?'<strong style="color:#e67e22;">📌 Pending Bills ki Detail</strong>'+lgPendingBoxes(rows)+'<table style="width:100%;margin-top:6px;"><thead><tr>'+LG_BS_HEAD.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+lgBillStatusBody(rows).map(r=>'<tr>'+r.map(c=>'<td>'+_lgEsc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'';
+}
+// Add / Edit Ledger Entry: linked invoice ki mojooda position
+function lgModalBillBox(){
+  const wrap=document.getElementById('led-gst-wrap'); if(!wrap) return;
+  let el=document.getElementById('led-billstatus');
+  if(!el){ el=document.createElement('div'); el.id='led-billstatus'; el.style.cssText='font-size:12px;background:var(--bg3);border-radius:8px;padding:8px 10px;margin-bottom:10px;'; wrap.parentElement.insertBefore(el,wrap); }
+  const party=document.getElementById('led-party').value, id=document.getElementById('led-edit-idx').value;
+  const nos=document.getElementById('led-inv').value.split(',').map(x=>x.trim()).filter(Boolean);
+  const scope=party?lgScopeParties(party):[];
+  const rows=nos.length?lgBillStatus(ledgerData.filter(l=>scope.includes(l.partyName)&&l.id!==id)).filter(b=>nos.includes(b.no)):[];
+  el.style.display=rows.length?'':'none';
+  el.innerHTML=rows.length?'<strong>📌 Bill ki position (is entry se pehle)</strong>'+rows.map(b=>`<div style="margin-top:6px;">Bill #${_lgEsc(b.no)}: Total Bill ${fmt(b.total)} | Mila ${fmt(b.cash)} | Deduction ${fmt(b.ded)}${lgPendingBoxes([b])}${b.why?'<div style="color:#e67e22;margin-top:3px;">'+_lgEsc(b.why)+'</div>':''}</div>`).join(''):'';
+}
+
 function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
   // partyVal is either a plain party name or a combined-ledger key ("grp:<id>"); unitVal narrows to one unit.
   const sel = lgResolveSelection(partyVal) || {isGroup:false, group:null, key:partyVal, label:partyVal, parties:[partyVal]};
@@ -12795,6 +12884,18 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
     fy = doc.lastAutoTable.finalY+8;
   } else fy += 2;
 
+  { const pb=lgPendingBills(sel, unitVal, an, from, to);
+    if(pb.length){
+      if(fy>240){ doc.addPage(); fy=15; }
+      doc.setFontSize(11); doc.setFont(undefined,'bold'); doc.text('Pending Bills Detail - kya pending hai aur kyun',14,fy); doc.setFont(undefined,'normal');
+      const _t=k=>fmt(pb.reduce((a,b)=>a+b[k],0));
+      doc.autoTable({ startY:fy+3, head:[['GST Hold','Short / Unpaid Payment','TOTAL PENDING']], body:[[_t('gst'),_t('short'),_t('due')]], theme:'grid', styles:{fontSize:12,fontStyle:'bold',halign:'center'}, headStyles:{fillColor:[40,40,70],fontSize:9}, margin:{left:10,right:10} });
+      doc.autoTable({ startY:doc.lastAutoTable.finalY+3, head:[LG_BS_HEAD], body:lgBillStatusBody(pb), styles:{fontSize:6.5,cellPadding:1.2,overflow:'linebreak'}, headStyles:{fillColor:[180,90,0]},
+        columnStyles:{2:{halign:'right'},3:{halign:'right'},4:{halign:'right'},5:{halign:'right'},6:{halign:'right'},7:{halign:'right',fontStyle:'bold'},8:{cellWidth:48}}, margin:{left:10,right:10},
+        didParseCell:(d)=>{ if(d.section==='body'&&d.row.index===pb.length){ d.cell.styles.fontStyle='bold'; d.cell.styles.fillColor=[255,236,214]; } } });
+      fy=doc.lastAutoTable.finalY+8;
+    }
+  }
   // Unit view: unit-wise cheque / payment details (list + mode-wise totals)
   if(unitLabelTxt){
     const pd = lgPayDetail(entries);
@@ -22762,6 +22863,7 @@ function _ledCalc(b,rate,hold){
   return {ded:+d.toFixed(2),hold:+h.toFixed(2),net:+(b.due-d-h).toFixed(2)};
 }
 function renderInvoiceAllocation(preset){
+  setTimeout(lgModalBillBox,0);
   const val=id=>parseFloat((document.getElementById(id)||{}).value)||0;
   const invs=[...new Set(document.getElementById('led-inv').value.split(',').map(s=>s.trim()).filter(Boolean))];
   const wrap=document.getElementById('led-alloc-wrap'), rows=document.getElementById('led-alloc-rows');
