@@ -34777,7 +34777,7 @@ async function fbsImpParse(buf){
   for(let n=1;n<=doc.numPages;n++){
     const pg=await doc.getPage(n), v=pg.getViewport({scale:1}), k=1910/v.width;
     const it=(await pg.getTextContent()).items.filter(i=>i.str.trim()).map(i=>{const m=pdfjsLib.Util.transform(v.transform,i.transform);return {x:m[4]*k,y:m[5]*k,s:i.str.trim()};});
-    const tp=it.map(i=>i.s).join(' ').match(/01-([A-Z][a-z]{2})-(\d{4})\s*\//);
+    const tp=it.map(i=>i.s.match(/^01-([A-Z][a-z]{2})-(\d{4})/)).find(Boolean);
     if(tp&&!month) month=tp[2]+'-'+fbsPad(fbsMon.indexOf(tp[1])+1);
     it.filter(i=>i.x<30&&/^\d+$/.test(i.s)).forEach(sr=>{
       const band=it.filter(i=>Math.abs(i.y-sr.y)<22).sort((a,b)=>a.y-b.y||a.x-b.x);
@@ -34795,7 +34795,7 @@ async function fbsImpParse(buf){
 }
 function fbsImpKey(r){ return [r.inv,r.hs,r.rate,r.qty,r.value].join('|'); }
 async function fbsImpFile(inp){
-  const f=inp.files[0]; inp.value=''; if(!f) return;
+  const f=inp.files[0]; inp.value=''; if(!f) return; if(fbsData){ fbsData.purchases=fbsData.purchases||[]; fbsData.months=fbsData.months||{}; }
   try{
     const res=await fbsImpParse(new Uint8Array(await f.arrayBuffer()));
     if(!res.rows.length||!res.month){ toast('Is PDF se Annex-A ka data nahi mila','warning'); return; }
@@ -34865,7 +34865,7 @@ var fbsImpHead=['SR.#','DATE','INV#','SUPPLIER NAME','G.S.T REG #','PURCHASE','D
 function fbsImpCells(r,i){ return [i+1,fbsImpDate(r.date),r.inv,r.supplier,r.reg,r.ptype,r.desc,r.qty,r.uom,r.value,r.tax,r.total]; }
 function fbsImpTable(head,body){ return '<div style="overflow:auto;max-height:460px;"><table style="width:100%;font-size:12px;border-collapse:collapse;white-space:nowrap;"><thead><tr>'+head.map(h=>'<th style="padding:5px 8px;text-align:left;">'+h+'</th>').join('')+'</tr></thead><tbody>'+body.map(r=>'<tr style="border-top:1px solid rgba(128,128,128,.3);">'+r.map(c=>'<td style="padding:4px 8px;">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'; }
 function fbsImpRender(){
-  const box=fbsEl('fbs-imp-box'); if(!box||!fbsData) return;
+  const box=fbsEl('fbs-imp-box'); if(!box||!fbsData) return; if(fbsData){ fbsData.purchases=fbsData.purchases||[]; fbsData.months=fbsData.months||{}; }
   box.innerHTML=['Unsaved','Saved'].map(kind=>{
     const a=fbsImpRows(kind); if(!a.length) return '';
     const s=fbsImpSum(a), un=kind==='Unsaved', f=fbsFmtAmt;
