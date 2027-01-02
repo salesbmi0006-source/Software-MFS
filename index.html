@@ -17516,6 +17516,59 @@ function fbsValidate(month, chainIn){
   return {errors:errors,warnings:warnings,cur:cur,chain:chain};
 }
 
+// ---------- admin OK / saved error-warning record ----------
+function fbsIsAdmin(){ return typeof securityData!=='undefined' && !!securityData.currentUser && securityData.currentUser.role==='admin'; }
+function fbsUserName(){ return (fbsIsAdmin()&&securityData.currentUser.username)||'admin'; }
+// Closing lines ke numbers badalte rehte hain, is liye un ki pehchan sirf HS code se
+function fbsNoteKey(type,t){ return type+'|'+(/^HS .*Closing/.test(t)?t.replace(/Closing.*$/,'Closing'):t); }
+// Purana record (clear status) + abhi ka check, dono mila kar list
+function fbsMergeNotes(old,v){
+  const map=new Map();
+  (old||[]).forEach(n=>map.set(n.k,Object.assign({},n,{gone:true})));
+  [['err',v.errors],['warn',v.warnings]].forEach(g=>g[1].forEach(x=>{
+    const k=fbsNoteKey(g[0],x.t);
+    map.set(k,Object.assign({},map.get(k),{k:k,type:g[0],t:x.t,gone:false}));
+  }));
+  return Array.from(map.values());
+}
+function fbsOpenNotes(rec){ return ((rec&&rec.notes)||[]).filter(n=>!n.ok&&!n.gone).length; }
+// i = -1 matlab sab clear
+function fbsClearNote(i){
+  const m=fbsUi.month, rec=fbsData.months[m], list=fbsUi.noteList||[];
+  if(!(rec&&rec.saved)) return;
+  if(!fbsIsAdmin()){ toast('Sirf Admin clear kar sakta hai','error'); return; }
+  if(i<0&&!confirm(fbsMonthLabel(m)+' ki sab errors/warnings Clear (OK) mark karun?')) return;
+  list.forEach((n,j)=>{
+    if(i>=0&&j!==i) return;
+    const undo=i>=0&&n.ok;
+    n.ok=!undo; n.okBy=undo?'':fbsUserName(); n.okAt=undo?'':new Date().toISOString();
+  });
+  rec.notes=list; fbsUi.banner=null;
+  saveFbsData(); fbsAudit('edit','FBR Stock error/warning clear status changed: '+fbsMonthLabel(m));
+  renderFbsTab();
+}
+function fbsRenderNotes(rec,v){
+  const list=fbsMergeNotes(rec.notes,v);
+  fbsUi.noteList=list;
+  if(!list.length) return '<div class="fbs-box fbs-okbox">✅ Is mahine mein koi error/warning nahi.</div>';
+  const admin=fbsIsAdmin();
+  const group=(type,cls,title)=>{
+    const li=list.map((n,i)=>{
+      if(n.type!==type) return '';
+      const done=n.ok||n.gone;
+      const tag=n.gone?' <strong>✅ Theek ho chuki</strong>':(n.ok?' <strong>✔ Clear ('+fbsEsc(n.okBy||'admin')+')</strong>':'');
+      const btn=(admin&&!n.gone)?' <button class="btn btn-xs '+(n.ok?'btn-yellow':'btn-green')+'" onclick="fbsClearNote('+i+')">'+(n.ok?'↩️ Wapas':'✔ OK / Clear')+'</button>':'';
+      return '<li><span style="'+(done?'text-decoration:line-through;opacity:.6;':'')+'">'+fbsEsc(n.t)+'</span>'+tag+btn+'</li>';
+    }).join('');
+    if(!li) return '';
+    const open=list.filter(n=>n.type===type&&!n.ok&&!n.gone).length;
+    return '<div class="fbs-box '+cls+'"><strong>'+title+' — '+open+' baqi</strong><ul class="fbs-ul">'+li+'</ul></div>';
+  };
+  let html=group('err','fbs-errbox','❌ Is mahine ki errors')+group('warn','fbs-warnbox','⚠️ Is mahine ki warnings');
+  if(admin&&list.some(n=>!n.ok&&!n.gone)) html+='<button class="btn btn-green btn-sm" onclick="fbsClearNote(-1)">✔ Sab OK / Clear</button>';
+  return html;
+}
+
 // ---------- actions ----------
 function fbsSetMonth(m){
   if(!/^\d{4}-\d{2}$/.test(m||'')) return;
@@ -17531,13 +17584,18 @@ function fbsSaveCalc(){
   fbsUi.check={month:m, errors:v.errors, warnings:v.warnings};
   fbsUi.banner=null;
   if(v.errors.length){
-    toast('❌ '+v.errors.length+' error mili — neeche dekhein, theek karke dobara Save & Calculate dabayein','error');
-    renderFbsTab(); return;
+    if(!fbsIsAdmin()){
+      toast('❌ '+v.errors.length+' error mili — theek karein, ya Admin se OK karwa kar save karein','error');
+      renderFbsTab(); return;
+    }
+    if(!confirm(fbsMonthLabel(m)+' mein '+v.errors.length+' error aur '+v.warnings.length+' warning hain.\n\nAdmin OK: phir bhi Save & Calculate karke mahina close kar dein?\n(Errors/warnings is mahine mein nazar aati rahengi.)')){ renderFbsTab(); return; }
   }
-  const live=fbsLiveSales(m);
-  fbsData.months[m]={saved:true, savedAt:new Date().toISOString(), snap:live.map, issues:live.issues};
+  const live=fbsLiveSales(m), old=fbsData.months[m];
+  fbsData.months[m]={saved:true, savedAt:new Date().toISOString(), snap:live.map, issues:live.issues,
+    notes:fbsMergeNotes(old&&old.notes,v).filter(n=>!n.gone), okBy:v.errors.length?fbsUserName():''};
+  fbsUi.check=null;
   saveFbsData();
-  fbsAudit('create','FBR Stock Report saved for '+fbsMonthLabel(m));
+  fbsAudit('create','FBR Stock Report saved for '+fbsMonthLabel(m)+(v.errors.length?' (admin OK, '+v.errors.length+' error)':''));
   fbsUi.banner={month:m, next:fbsNextMonth(m)};
   toast('✅ '+fbsMonthLabel(m)+' save ho gaya — '+fbsMonthLabel(fbsNextMonth(m))+' ki Opening auto ready hai','success');
   renderFbsTab();
@@ -17549,8 +17607,11 @@ function fbsRefresh(){
     const live=fbsLiveSales(m);
     rec.snap=live.map; rec.issues=live.issues;
     const v=fbsValidate(m);
-    fbsUi.check={month:m, errors:v.errors, warnings:v.warnings};
-    if(v.errors.length){ rec.saved=false; toast('⚠️ Refresh ke baad error aayi — mahina Draft ho gaya, theek karke dobara Save karein','warning'); }
+    fbsUi.check=null;
+    const known=new Set((rec.notes||[]).map(n=>n.k));
+    const fresh=v.errors.filter(x=>!known.has(fbsNoteKey('err',x.t))).length;
+    rec.notes=fbsMergeNotes(rec.notes,v);
+    if(fresh&&!(fbsIsAdmin()&&confirm(fresh+' nayi error aayi hai.\n\nOK = Admin OK, mahina saved rahe\nCancel = mahina Draft ho jaye'))){ rec.saved=false; toast('⚠️ Refresh ke baad error aayi — mahina Draft ho gaya, theek karke dobara Save karein','warning'); }
     else toast('🔄 Sale DC records se update ho gayi (mahina saved hai)','success');
     saveFbsData(); renderFbsTab(); return;
   }
@@ -17913,10 +17974,12 @@ function fbsRenderCheck(cur,month,chain){
     html+='<div class="fbs-box fbs-okbox">✅ <strong>'+fbsMonthLabel(month)+' save ho gaya.</strong> '+fbsMonthLabel(fbsUi.banner.next)+' ki Opening Balance &amp; Qty (is mahine ki Closing) auto ready hai. '
       +'<button class="btn btn-green btn-sm" onclick="fbsSetMonth(\''+fbsUi.banner.next+'\')">➡️ '+fbsMonthLabel(fbsUi.banner.next)+' kholein</button></div>';
   }
+  const rec=fbsData.months[month];
+  if(rec&&rec.saved){ box.innerHTML=html+fbsRenderNotes(rec,fbsValidate(month,chain)); return; }
   const ck=(fbsUi.check&&fbsUi.check.month===month)?fbsUi.check:null;
   const v=ck?{errors:ck.errors,warnings:ck.warnings}:fbsValidate(month,chain);
   if(ck||v.errors.length||v.warnings.length){
-    if(v.errors.length) html+='<div class="fbs-box fbs-errbox"><strong>❌ '+v.errors.length+' error — save nahi ho sakta jab tak theek na hon:</strong>'+fbsIssueLines(v.errors,'fbs-ul',40)+'</div>';
+    if(v.errors.length) html+='<div class="fbs-box fbs-errbox"><strong>❌ '+v.errors.length+' error — theek karein, ya Admin OK karke save kare:</strong>'+fbsIssueLines(v.errors,'fbs-ul',40)+'</div>';
     else if(ck) html+='<div class="fbs-box fbs-okbox">✅ Koi error nahi mili.</div>';
     if(v.warnings.length) html+='<div class="fbs-box fbs-warnbox"><strong>⚠️ '+v.warnings.length+' warning (save ho sakta hai):</strong>'+fbsIssueLines(v.warnings,'fbs-ul',25)+'</div>';
   }
@@ -17960,7 +18023,8 @@ function fbsRenderSummary(chain,month){
   const data=ms.map(m=>{ const rows=chain.res[m].rows; const s={m:m,saved:chain.res[m].saved,n:rows.length,o:0,p:0,s:0,c:0}; rows.forEach(r=>{ s.o+=r.openAmt; s.p+=r.purAmt; s.s+=r.saleAmt; s.c+=r.closeAmt; }); if(s.c>maxC) maxC=s.c; return s; });
   const body=data.map(s=>{
     let st;
-    if(s.saved&&!broken) st='<span class="badge badge-invoiced">✅ Saved</span>';
+    const nOpen=fbsOpenNotes(fbsData.months[s.m]);
+    if(s.saved&&!broken) st='<span class="badge badge-invoiced">✅ Saved</span>'+(nOpen?' <span class="badge badge-pending">⚠️ '+nOpen+' baqi</span>':'');
     else if(s.saved&&broken) st='<span class="badge badge-cancelled" title="Pichla mahina draft hai — dobara save zaroori">⚠️ Re-save</span>';
     else { st='<span class="badge badge-pending">📝 Draft</span>'; broken=true; }
     return '<tr'+(s.m===month?' class="fbs-cur"':'')+'><td><strong>'+fbsMonthLabel(s.m)+'</strong></td><td>'+st+'</td><td style="text-align:center;">'+s.n+'</td>'
