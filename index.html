@@ -636,12 +636,12 @@ tr.lg-partial td:first-child{box-shadow:inset 4px 0 0 #f5a623;}
           <tr>
             <th><input type="checkbox" id="selectAll" onchange="toggleSelectAll(this)"></th>
             <th>#</th>
-            <th>Date</th>
+            <th>DC Date</th>
             <th>DC No</th>
             <th>Party</th>
             <th>PO No</th>
             <th>Invoice</th>
-            <th>Inv Month</th>
+            <th>Invoice Date</th>
             <th>Amount</th>
             <th>Status</th>
             <th>Payment</th>
@@ -7654,6 +7654,16 @@ function dcInvDateParts(){
 }
 function invFullDate(rec){ if(!rec||!rec.invDate) return ''; return rec.invDay?(rec.invDate+'-'+String(rec.invDay).padStart(2,'0')):rec.invDate; }
 function fmtDate(d){ if(!d) return ''; try{ return new Date(d).toLocaleDateString('en-PK',{day:'2-digit',month:'short',year:'numeric'}); }catch{return d;} }
+// v137: DD-MM-YY dates, DC date aur Invoice date alag
+function dmy(d){ const p=String(d||'').slice(0,10).split('-'); if(p.length<2) return d||''; return (p[2]?p[2]+'-':'')+p[1]+'-'+p[0].slice(2); }
+function invDmy(rec){ return dmy(invFullDate(rec)); }
+function dcInvDates(e, sep){
+  const no=String(e.invNo||'').trim(), scope=lgScopeParties(e.partyName);
+  const rs=no?db.filter(r=>!r.cancelled&&String(r.invNo||'').trim()===no&&scope.includes(r.partyName)&&(!e.dcNo||String(r.dcNo)===String(e.dcNo))):[];
+  if(!rs.length) return fmtDate(e.date);
+  const u=f=>[...new Set(rs.map(f).filter(Boolean))].join(', ')||'-';
+  return 'DC: '+u(r=>dmy(r.date))+(sep||'\n')+'Inv: '+u(invDmy);
+}
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 // ==================== QTY REJECTION (DC items) ====================
 // Model: it.qty     = NET / billable qty  (so every existing total — ledger, reports, PO, FBR — keeps working untouched)
@@ -8418,7 +8428,7 @@ function renderRecords(){
       <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${rec.partyName||''}">${rec.partyName||'-'}</td>
       <td>${rec.poNo||'-'}</td>
       <td><strong style="color:var(--neon4);">${rec.invNo||'-'}</strong></td>
-      <td>${invFullDate(rec)||'-'}</td>
+      <td>${invDmy(rec)||'-'}</td>
       <td style="text-align:right;">
         <strong style="font-size:12px;">${fmt(total)}</strong>
         <div style="font-size:9px;color:var(--text3);line-height:1.4;">
@@ -11116,7 +11126,7 @@ function renderLedger(){
     // Bill ki payment abhi nahi aayi -> halka orange highlight; partial -> halka yellow
     const _payCls = (e.type==='bill' && e.invNo && (e.amount||0)>0.5) ? (paidAmt >= e.amount-0.5 ? '' : (paidAmt>0.5 ? ' lg-partial' : ' lg-unpaid')) : '';
     return `<tr class="${(isTicked?'lg-ticked':'')+_payCls}">
-      <td>${fmtDate(e.date)}</td>
+      <td style=\"white-space:pre-line;\">${e.type==='bill'?dcInvDates(e):fmtDate(e.date)}</td>
       <td>${typeMap[e.type]||e.type}</td>
       <td>${e.refNo||'-'}${statusBadge}${e.type!=='bill'?ledgerApprovalBadge(e.id):''}</td>
       <td>${invCell}</td>
@@ -12220,8 +12230,8 @@ function sortFBRRecs(recs){
   const arr = recs.slice();
   if(order==='invoice_desc') arr.sort((a,b)=>(parseFloat(b.invNo)||0)-(parseFloat(a.invNo)||0) || String(b.invNo||'').localeCompare(String(a.invNo||'')));
   else if(order==='invoice_asc') arr.sort((a,b)=>(parseFloat(a.invNo)||0)-(parseFloat(b.invNo)||0) || String(a.invNo||'').localeCompare(String(b.invNo||'')));
-  else if(order==='date_desc') arr.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
-  else if(order==='date_asc') arr.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  else if(order==='date_desc') arr.sort((a,b)=>invFullDate(b).localeCompare(invFullDate(a)));
+  else if(order==='date_asc') arr.sort((a,b)=>invFullDate(a).localeCompare(invFullDate(b)));
   return arr;
 }
 
@@ -12258,7 +12268,7 @@ function generateFBRReport(){
       const inclTax=basic+salesTax+furtherTax;
       totalExTax+=basic; totalSalesTax+=salesTax; totalInclTax+=inclTax; totalQty+=parseFloat(it.qty||0);
       rows.push({
-        date:fmtDate(r.date),invNo:r.invNo,desc:it.desc,hscode:it.hscode||'',cat:getHSCategory(it.hscode),
+        date:invDmy(r),invNo:r.invNo,desc:it.desc,hscode:it.hscode||'',cat:getHSCategory(it.hscode),
         qty:it.qty,uom:it.uom,exTax:basic,salesTax,furtherTax,inclTax,
         party:r.partyName,ntn:party.ntn||'',address:party.address||''
       });
@@ -12267,7 +12277,7 @@ function generateFBRReport(){
   document.getElementById('fbr-report-wrap').innerHTML = `
     <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Month: <strong class="neon-text">${month}</strong> | Records: ${recs.length} | Items: ${rows.length} | Order: <strong>${orderLabel}</strong></div>
     <div class="tbl-wrap"><table class="fbr-table"><thead><tr>
-      <th>Sr#</th><th>Date</th><th>Inv No</th><th>Description</th><th>HS Code</th><th>Category</th><th>Qty</th><th>UOM</th>
+      <th>Sr#</th><th>Invoice Date</th><th>Inv No</th><th>Description</th><th>HS Code</th><th>Category</th><th>Qty</th><th>UOM</th>
       <th>Ex-Tax</th><th>Sales Tax</th><th>Further Tax</th><th>Incl Tax</th><th>Party / NTN</th>
     </tr></thead><tbody>
     ${rows.map((r,i)=>`<tr>
@@ -12301,7 +12311,7 @@ function exportFBRCSV(){
   if(!month){toast('Generate report first','warning');return;}
   let recs=db.filter(r=>!r.cancelled&&r.invNo&&(r.invDate||'').startsWith(month));
   recs = sortFBRRecs(recs);
-  const rows=[['Sr#','Date','Invoice No','Description','HS Code','Qty','UOM','Ex-Tax','Sales Tax','Further Tax','Incl Tax','Party (NTN) Address']];
+  const rows=[['Sr#','Invoice Date','Invoice No','Description','HS Code','Qty','UOM','Ex-Tax','Sales Tax','Further Tax','Incl Tax','Party (NTN) Address']];
   let totalExTax=0, totalSalesTax=0, totalFurtherTax=0, totalInclTax=0, totalQty=0;
   let sr=0;
   recs.forEach(r=>{
@@ -12314,7 +12324,7 @@ function exportFBRCSV(){
       const furtherTax=basic*parseFloat(settings.furtherTax||0)/100;
       const inclTax=basic+salesTax+furtherTax;
       totalExTax+=basic; totalSalesTax+=salesTax; totalFurtherTax+=furtherTax; totalInclTax+=inclTax; totalQty+=parseFloat(it.qty||0);
-      rows.push([sr,r.date,r.invNo,it.desc,it.hscode||'',it.qty,it.uom,basic.toFixed(2),salesTax.toFixed(2),furtherTax.toFixed(2),inclTax.toFixed(2),combinedCell]);
+      rows.push([sr,'="'+invDmy(r)+'"',r.invNo,it.desc,it.hscode||'',it.qty,it.uom,basic.toFixed(2),salesTax.toFixed(2),furtherTax.toFixed(2),inclTax.toFixed(2),combinedCell]);
     });
   });
   // Grand total row at the end (3 amounts as requested: ex-tax/sales-tax style + incl tax)
@@ -12376,7 +12386,7 @@ function quickEditParty(partyName){
   editParty(idx);
 }
 function exportAllCSV(){
-  const rows=[['Date','DC No','Invoice No','Inv Month','Party','PO No','Unit','Basic Amt','Tax Amt','Total Amt','Status','Note']];
+  const rows=[['Date','DC No','Invoice No','Invoice Date','Party','PO No','Unit','Basic Amt','Tax Amt','Total Amt','Status','Note']];
   db.forEach(r=>{
     const basic=getDCBasic(r), total=getDCTotal(r), tax=total-basic;
     rows.push([r.date,r.dcNo,r.invNo||'',r.invDate||'',r.partyName,r.poNo||'',r.unitName||'',basic.toFixed(2),tax.toFixed(2),total.toFixed(2),getStatus(r),r.note||'']);
@@ -12441,13 +12451,13 @@ function runItemSearch(){
   results.forEach(x=>{ totQty+=parseFloat(x.item.qty||0); totBasic+=x.basic; totTax+=x.tax; totTotal+=x.total; });
   let html = `<div class="accent-box mb-8">Found <strong class="neon-text">${results.length}</strong> matching item(s) in <strong>${new Set(results.map(x=>x.rec.dcNo)).size}</strong> DC(s)</div>`;
   html += `<div class="tbl-wrap"><table><thead><tr>
-    <th>DC No</th><th>Invoice</th><th>Date</th><th>Party</th><th>Description</th><th>HS Code</th><th>Qty</th><th>Rate</th><th>Basic</th><th>Tax</th><th>Total</th><th>Status</th><th></th>
+    <th>DC No</th><th>Invoice</th><th>DC Date</th><th>Invoice Date</th><th>Party</th><th>Description</th><th>HS Code</th><th>Qty</th><th>Rate</th><th>Basic</th><th>Tax</th><th>Total</th><th>Status</th><th></th>
   </tr></thead><tbody>`;
   results.forEach(x=>{
     html += `<tr>
       <td><strong style="color:var(--neon);">${x.rec.dcNo}</strong></td>
       <td>${x.rec.invNo||'-'}</td>
-      <td>${fmtDate(x.rec.date)}</td>
+      <td>${fmtDate(x.rec.date)}</td><td>${invDmy(x.rec)||'-'}</td>
       <td style="max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${x.rec.partyName}</td>
       <td>${x.item.desc}</td>
       <td>${x.item.hscode||'<span class="red">Missing</span>'}</td>
@@ -12697,9 +12707,9 @@ function lgPendingBills(sel, unitVal, an, from, to){
   }
   return rows.filter(b=>b.due>1&&(!from||b.date>=from)&&(!to||b.date<=to));
 }
-const LG_BS_HEAD=['Invoice #','Date','Total Bill','Received','Deduction / DN','GST Hold','Short / Unpaid','Total Pending','Kyun pending hai'];
+const LG_BS_HEAD=['Invoice #','DC / Invoice Date','Total Bill','Received','Deduction / DN','GST Hold','Short / Unpaid','Total Pending','Kyun pending hai'];
 function lgBillStatusBody(rows){
-  const body=rows.map(b=>[b.no,fmtDate(b.date),fmt(b.total),fmt(b.cash),fmt(b.ded),fmt(b.gst),fmt(b.short),fmt(b.due),b.why]);
+  const body=rows.map(b=>[b.no,dcInvDates({invNo:b.no,partyName:[...b.parties][0],date:b.date}),fmt(b.total),fmt(b.cash),fmt(b.ded),fmt(b.gst),fmt(b.short),fmt(b.due),b.why]);
   const t=k=>fmt(rows.reduce((a,b)=>a+b[k],0));
   body.push(['TOTAL ('+rows.length+')','',t('total'),t('cash'),t('ded'),t('gst'),t('short'),t('due'),'']);
   return body;
@@ -12801,7 +12811,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
       let pd = `DC:${e.dcNo}${e.poNo?' PO:'+e.poNo:''} | Invoice not made yet (${e.ready?'Ready for invoice':'Pending'}) | Est. ${fmt(e.amount)} - NOT in balance`;
       if(e.note) pd += ' | '+e.note;
       pd += lgPdfTags(e, sel);
-      body.push([fmtDate(e.date),'DC - Invoice Pending',e.dcNo,'Not invoiced',pd,'','','','-']);
+      body.push([e.type==='bill'?dcInvDates(e):fmtDate(e.date),'DC - Invoice Pending',e.dcNo,'Not invoiced',pd,'','','','-']);
       return;
     }
     const isDebit=e.type==='bill';
@@ -12832,7 +12842,7 @@ function generateLedgerPDF(partyVal, detailMode, from, to, unitVal, ctx){
       const _gh=getInvoiceGstHold(e.partyName,e.invNo); if(_gh>0.5) invCell += ` (GST Hold ${fmt(_gh)})`;
     }
     const typeLabel={bill:'Bill',payment:'Payment',debit_note:'Debit Note'}[e.type]||e.type;
-    body.push([fmtDate(e.date),typeLabel,e.refNo||'-',invCell,desc,debit?fmt(debit):'',credit?fmt(credit):'',(e.deduction&&!isDebit)?fmt(e.deduction):'',fmt(Math.abs(balance))+(balance<0?' CR':' DR')]);
+    body.push([e.type==='bill'?dcInvDates(e):fmtDate(e.date),typeLabel,e.refNo||'-',invCell,desc,debit?fmt(debit):'',credit?fmt(credit):'',(e.deduction&&!isDebit)?fmt(e.deduction):'',fmt(Math.abs(balance))+(balance<0?' CR':' DR')]);
   });
   doc.autoTable({
     startY:y, head:[['Date','Type','Ref/Cheque','Invoice','Description','Debit','Credit','Deduction','Balance']],
@@ -12997,8 +13007,8 @@ function showUnpaidReport(){
   document.getElementById('report-result').innerHTML=`
     <div class="card-header"><div class="card-title">💸 Unpaid Invoices (${unpaid.length})</div>
     <div style="font-size:14px;color:var(--neon3);">Total: ${cur} ${fmt(total)}</div></div>
-    <div class="tbl-wrap"><table><thead><tr><th>DC No</th><th>Date</th><th>Party</th><th>Invoice</th><th>Inv Month</th><th>Amount</th></tr></thead><tbody>
-    ${unpaid.map(r=>`<tr><td>${r.dcNo}</td><td>${fmtDate(r.date)}</td><td>${r.partyName}</td><td>${r.invNo}</td><td>${r.invDate||'-'}</td><td style="text-align:right;font-weight:700;">${fmt(rsDue(r))}</td></tr>`).join('')}
+    <div class="tbl-wrap"><table><thead><tr><th>DC No</th><th>DC Date</th><th>Party</th><th>Invoice</th><th>Invoice Date</th><th>Amount</th></tr></thead><tbody>
+    ${unpaid.map(r=>`<tr><td>${r.dcNo}</td><td>${fmtDate(r.date)}</td><td>${r.partyName}</td><td>${r.invNo}</td><td>${invDmy(r)||'-'}</td><td style="text-align:right;font-weight:700;">${fmt(rsDue(r))}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 function showPartyRecordSummary(){
